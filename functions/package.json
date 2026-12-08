@@ -2,11 +2,11 @@
   "name": "carpool-functions",
   "private": true,
   "main": "lib/index.js",
-  "engines": { "node": "22" },
+  "engines": { "node": ">=22" },
   "scripts": {
     "build": "tsc",
     "test": "vitest run --exclude \"test/reglas*.test.ts\" --exclude \"**/*.trigger.test.ts\"",
-    "test:reglas": "firebase emulators:exec --only firestore,auth,functions --project demo-carpool \"vitest run test/reglas --passWithNoTests\""
+    "test:emulador": "npm run build && firebase emulators:exec --only firestore,auth,functions --project demo-carpool \"vitest run test/reglas test/cobro.trigger --passWithNoTests\""
   },
   "dependencies": {
     "firebase-admin": "^13.0.0",

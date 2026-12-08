@@ -26,7 +26,7 @@ flutter analyze                       # análisis estático
 npm ci --prefix functions             # instala Functions
 npm run build --prefix functions      # compila TypeScript
 npm test --prefix functions           # pruebas unitarias (sin emuladores)
-npm run test:reglas --prefix functions  # pruebas de reglas/triggers con emuladores
+npm run test:emulador --prefix functions  # pruebas de reglas/triggers con emuladores
 
 firebase emulators:start              # Auth 9099, Firestore 8080, Functions 5001, Hosting 5000, UI
 ```
