@@ -249,4 +249,149 @@ void main() {
     expect(find.text('Guardar'), findsNothing);
     expect(find.text('Sin asignar (0)'), findsOneWidget);
   });
+
+  testWidgets('Enter en la búsqueda de direcciones no guarda el viaje', (
+    tester,
+  ) async {
+    final db = await _datos();
+    final repo = ViajesCrearEspia(db);
+    await _abrir(tester, db, repo);
+    await _elegirEstudiante(tester);
+    await _elegirDestino(tester); // el viaje ya estaría completo
+    // Foco en la búsqueda de destino con sugerencias abiertas.
+    await tester.enterText(find.widgetWithText(TextField, 'Destino'), 'Aero');
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
+    expect(find.text('Aeropuerto El Dorado'), findsWidgets);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(repo.creados, isEmpty);
+    // Tampoco desde un botón enfocado ni desde la búsqueda de estudiante.
+    await tester.tap(
+      find.widgetWithText(TextField, 'Buscar estudiante (nombre o teléfono)'),
+    );
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(repo.creados, isEmpty);
+  });
+
+  Future<FakeFirebaseFirestore> datosDosUniversidades() async {
+    final db = await _datos();
+    await db
+        .collection('universidades')
+        .doc('u2')
+        .set(
+          const Universidad(
+            id: 'u2',
+            nombre: 'Universidad Dos',
+            ciudad: 'Bogotá',
+            dominioCorreo: 'dos.edu.co',
+            campus: Coordenada(lat: 4.7, lng: -74.1),
+            tarifas: Tarifas(
+              nights: TarifaNights(valorHora: 50000, valorMinutoExtra: 700),
+              airports: TarifaAirports(
+                semana: 60000,
+                finDeSemanaYFestivo: 65000,
+              ),
+              estudiantes: TarifaEstudiantes(trayectoPorDefecto: 0),
+            ),
+          ).toMap(),
+        );
+    await db
+        .collection('estudiantes')
+        .doc('e3')
+        .set(
+          const Estudiante(
+            id: 'e3',
+            universidadId: 'u2',
+            nombre: 'Pedro Ruiz',
+            telefono: '3205556677',
+            direcciones: [
+              Lugar(
+                texto: 'Av 68 # 1-1',
+                lat: 4.65,
+                lng: -74.1,
+                etiqueta: 'Casa',
+              ),
+            ],
+          ).toMap(),
+        );
+    return db;
+  }
+
+  Future<void> quitarLaura(WidgetTester tester) async {
+    await tester.tap(
+      find.descendant(
+        of: find.widgetWithText(InputChip, 'Laura Gómez'),
+        matching: find.byTooltip('Delete'),
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets(
+    'quitar al primer estudiante rehace recogida, tarifas y universidad',
+    (tester) async {
+      final db = await datosDosUniversidades();
+      final repo = ViajesCrearEspia(db);
+      await _abrir(tester, db, repo);
+      await _elegirEstudiante(tester); // Laura, u1
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Buscar estudiante (nombre o teléfono)'),
+        'pedro',
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Pedro Ruiz'));
+      await tester.pumpAndSettle();
+      expect(find.widgetWithText(TextField, 'Cra 7 # 45-10'), findsOneWidget);
+      expect(find.widgetWithText(TextField, '60000'), findsOneWidget);
+
+      await quitarLaura(tester);
+      expect(find.widgetWithText(TextField, 'Av 68 # 1-1'), findsOneWidget);
+      expect(find.widgetWithText(TextField, 'Cra 7 # 45-10'), findsNothing);
+      expect(find.widgetWithText(TextField, '50000'), findsOneWidget);
+      expect(find.widgetWithText(TextField, '700'), findsOneWidget);
+
+      await _elegirDestino(tester);
+      await tester.tap(find.widgetWithText(TextField, 'Hora'));
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      expect(repo.creados, hasLength(1));
+      expect(repo.creados.single.universidadId, 'u2');
+      expect(repo.creados.single.origen.texto, 'Av 68 # 1-1');
+      expect(repo.creados.single.tarifa!.valorHora, 50000);
+    },
+  );
+
+  testWidgets(
+    'quitar al primer estudiante conserva la recogida cambiada a mano',
+    (tester) async {
+      final db = await datosDosUniversidades();
+      await _abrir(tester, db, ViajesCrearEspia(db));
+      await _elegirEstudiante(tester);
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Recogida'),
+        'Aero',
+      );
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Aeropuerto El Dorado'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Buscar estudiante (nombre o teléfono)'),
+        'pedro',
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Pedro Ruiz'));
+      await tester.pumpAndSettle();
+      await quitarLaura(tester);
+      expect(
+        find.widgetWithText(TextField, 'Aeropuerto El Dorado'),
+        findsOneWidget,
+      );
+      expect(find.widgetWithText(TextField, '50000'), findsOneWidget);
+    },
+  );
 }

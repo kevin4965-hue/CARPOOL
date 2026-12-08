@@ -50,12 +50,28 @@ class _NuevoViajePageState extends ConsumerState<NuevoViajePage> {
   final _valorHora = TextEditingController();
   final _valorMinuto = TextEditingController();
   final _tarifaFija = TextEditingController();
+  final _focoFecha = FocusNode();
+  final _focoHora = FocusNode();
+  final _focoValorHora = FocusNode();
+  final _focoValorMinuto = FocusNode();
+  final _focoTarifaFija = FocusNode();
+
+  List<FocusNode> get _camposQueGuardan => [
+    _focoFecha,
+    _focoHora,
+    _focoValorHora,
+    _focoValorMinuto,
+    _focoTarifaFija,
+  ];
 
   final _estudiantes = <Estudiante>[];
   Lugar? _origen;
   Lugar? _destino;
   var _paradas = <Lugar>[];
   var _origenVersion = 0;
+
+  /// Recogida rellenada sola con la «Casa» de un estudiante (no tocada).
+  Lugar? _origenAuto;
   var _servicio = Servicio.nights;
   var _horas = 1.0;
   Conductor? _conductor;
@@ -88,6 +104,9 @@ class _NuevoViajePageState extends ConsumerState<NuevoViajePage> {
       _tarifaFija,
     ]) {
       c.dispose();
+    }
+    for (final f in _camposQueGuardan) {
+      f.dispose();
     }
     super.dispose();
   }
@@ -124,6 +143,39 @@ class _NuevoViajePageState extends ConsumerState<NuevoViajePage> {
     }
   }
 
+  /// Quita un estudiante. Si era el primero, la universidad (y con ella las
+  /// tarifas) y la recogida automática pasan a ser las del nuevo primero.
+  void _quitarEstudiante(Estudiante e) {
+    setState(() {
+      final eraPrimero = _estudiantes.isNotEmpty && _estudiantes.first == e;
+      _estudiantes.remove(e);
+      if (!eraPrimero) return;
+      if (_origenAuto != null && _origen == _origenAuto) {
+        final casa = _estudiantes.isEmpty
+            ? null
+            : direccionCasa(_estudiantes.first);
+        _origen = casa;
+        _origenAuto = casa;
+        _origenVersion++;
+      }
+      _sincronizarTarifas();
+    });
+  }
+
+  /// `Enter` guarda solo desde los campos corrientes (no desde las
+  /// búsquedas de direcciones ni desde botones).
+  KeyEventResult _alTeclear(FocusNode _, KeyEvent ev) {
+    final enter =
+        ev.logicalKey == LogicalKeyboardKey.enter ||
+        ev.logicalKey == LogicalKeyboardKey.numpadEnter;
+    if (ev is! KeyDownEvent || !enter) return KeyEventResult.ignored;
+    if (!_camposQueGuardan.any((n) => n.hasFocus)) {
+      return KeyEventResult.ignored;
+    }
+    _guardar();
+    return KeyEventResult.handled;
+  }
+
   void _elegirEstudiante(Estudiante e) {
     setState(() {
       _estudiantes.add(e);
@@ -133,6 +185,7 @@ class _NuevoViajePageState extends ConsumerState<NuevoViajePage> {
         final casa = direccionCasa(e);
         if (casa != null) {
           _origen = casa;
+          _origenAuto = casa;
           _origenVersion++;
         }
       }
@@ -274,273 +327,269 @@ class _NuevoViajePageState extends ConsumerState<NuevoViajePage> {
     ];
     final uni = _universidad();
     final t = Theme.of(context);
-    return CallbackShortcuts(
-      bindings: {
-        const SingleActivator(LogicalKeyboardKey.enter): _guardar,
-        const SingleActivator(LogicalKeyboardKey.numpadEnter): _guardar,
-      },
-      child: Focus(
-        autofocus: true,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const CabeceraPagina(titulo: 'Nuevo viaje'),
-            Expanded(
-              child: Align(
-                alignment: Alignment.topLeft,
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 760),
-                  child: ListView(
-                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-                    children: [
-                      TextField(
-                        controller: _busqueda,
-                        autofocus: true,
-                        onChanged: (_) => setState(() {}),
-                        decoration: const InputDecoration(
-                          labelText: 'Buscar estudiante (nombre o teléfono)',
-                          prefixIcon: Icon(Icons.search),
-                        ),
+    return Focus(
+      autofocus: true,
+      onKeyEvent: _alTeclear,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const CabeceraPagina(titulo: 'Nuevo viaje'),
+          Expanded(
+            child: Align(
+              alignment: Alignment.topLeft,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 760),
+                child: ListView(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+                  children: [
+                    TextField(
+                      controller: _busqueda,
+                      autofocus: true,
+                      onChanged: (_) => setState(() {}),
+                      decoration: const InputDecoration(
+                        labelText: 'Buscar estudiante (nombre o teléfono)',
+                        prefixIcon: Icon(Icons.search),
                       ),
-                      for (final e in _resultados())
-                        ListTile(
-                          dense: true,
-                          leading: const Icon(Icons.person_outline),
-                          title: Text(e.nombre),
-                          subtitle: Text(e.telefono),
-                          onTap: () => _elegirEstudiante(e),
-                        ),
-                      if (_estudiantes.isNotEmpty)
-                        Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 8),
-                          child: Wrap(
-                            spacing: 8,
-                            children: [
-                              for (final e in _estudiantes)
-                                InputChip(
-                                  label: Text(e.nombre),
-                                  onDeleted: () =>
-                                      setState(() => _estudiantes.remove(e)),
-                                ),
-                            ],
-                          ),
-                        ),
-                      const SizedBox(height: 8),
-                      FormularioLugar(
-                        key: ValueKey('origen-$_origenVersion'),
-                        etiqueta: 'Recogida',
-                        cerca: uni?.campus,
-                        inicial: _origen,
-                        alElegir: (l) => setState(() {
-                          _origen = l;
-                          _error = null;
-                        }),
+                    ),
+                    for (final e in _resultados())
+                      ListTile(
+                        dense: true,
+                        leading: const Icon(Icons.person_outline),
+                        title: Text(e.nombre),
+                        subtitle: Text(e.telefono),
+                        onTap: () => _elegirEstudiante(e),
                       ),
-                      const SizedBox(height: 8),
-                      FormularioLugar(
-                        etiqueta: 'Destino',
-                        cerca: uni?.campus,
-                        alElegir: (l) => setState(() {
-                          _destino = l;
-                          _error = null;
-                        }),
-                      ),
-                      const SizedBox(height: 8),
-                      Wrap(
-                        spacing: 8,
-                        children: [
-                          for (final p in _paradas)
-                            InputChip(
-                              label: Text('Parada: ${p.texto}'),
-                              onDeleted: () => setState(
-                                () => _paradas = [
-                                  for (final x in _paradas)
-                                    if (x != p) x,
-                                ],
-                              ),
-                            ),
-                        ],
-                      ),
-                      FormularioLugar(
-                        etiqueta: 'Agregar parada',
-                        cerca: uni?.campus,
-                        limpiarAlElegir: true,
-                        alElegir: (l) =>
-                            setState(() => _paradas = [..._paradas, l]),
-                      ),
-                      const SizedBox(height: 16),
-                      SegmentedButton<Servicio>(
-                        segments: const [
-                          ButtonSegment(
-                            value: Servicio.nights,
-                            label: Text('Nights'),
-                          ),
-                          ButtonSegment(
-                            value: Servicio.airports,
-                            label: Text('Airports'),
-                          ),
-                        ],
-                        selected: {_servicio},
-                        onSelectionChanged: (s) => setState(() {
-                          _servicio = s.first;
-                          _error = null;
-                        }),
-                      ),
-                      const SizedBox(height: 12),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: TextField(
-                              controller: _fecha,
-                              onChanged: (_) => setState(_sincronizarTarifas),
-                              decoration: InputDecoration(
-                                labelText: 'Fecha',
-                                hintText: 'aaaa-mm-dd',
-                                suffixIcon: IconButton(
-                                  tooltip: 'Elegir fecha',
-                                  icon: const Icon(
-                                    Icons.calendar_today_outlined,
-                                  ),
-                                  onPressed: _elegirFecha,
-                                ),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: TextField(
-                              controller: _hora,
-                              decoration: const InputDecoration(
-                                labelText: 'Hora',
-                                hintText: 'HH:mm',
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 12),
-                      if (_servicio == Servicio.nights)
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+                    if (_estudiantes.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 8),
+                        child: Wrap(
+                          spacing: 8,
                           children: [
-                            Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  'Horas pactadas',
-                                  style: t.textTheme.labelMedium,
-                                ),
-                                Row(
-                                  children: [
-                                    IconButton(
-                                      tooltip: 'Menos media hora',
-                                      icon: const Icon(
-                                        Icons.remove_circle_outline,
-                                      ),
-                                      onPressed: _horas <= 0.5
-                                          ? null
-                                          : () => setState(() => _horas -= 0.5),
-                                    ),
-                                    Text(
-                                      _horasTexto(_horas),
-                                      style: t.textTheme.titleMedium,
-                                    ),
-                                    IconButton(
-                                      tooltip: 'Más media hora',
-                                      icon: const Icon(
-                                        Icons.add_circle_outline,
-                                      ),
-                                      onPressed: () =>
-                                          setState(() => _horas += 0.5),
-                                    ),
-                                  ],
-                                ),
+                            for (final e in _estudiantes)
+                              InputChip(
+                                label: Text(e.nombre),
+                                onDeleted: () => _quitarEstudiante(e),
+                              ),
+                          ],
+                        ),
+                      ),
+                    const SizedBox(height: 8),
+                    FormularioLugar(
+                      key: ValueKey('origen-$_origenVersion'),
+                      etiqueta: 'Recogida',
+                      cerca: uni?.campus,
+                      inicial: _origen,
+                      alElegir: (l) => setState(() {
+                        _origen = l;
+                        _origenAuto = null;
+                        _error = null;
+                      }),
+                    ),
+                    const SizedBox(height: 8),
+                    FormularioLugar(
+                      etiqueta: 'Destino',
+                      cerca: uni?.campus,
+                      alElegir: (l) => setState(() {
+                        _destino = l;
+                        _error = null;
+                      }),
+                    ),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      children: [
+                        for (final p in _paradas)
+                          InputChip(
+                            label: Text('Parada: ${p.texto}'),
+                            onDeleted: () => setState(
+                              () => _paradas = [
+                                for (final x in _paradas)
+                                  if (x != p) x,
                               ],
                             ),
-                            const SizedBox(width: 16),
-                            Expanded(
-                              child: _CampoPesos(
-                                controlador: _valorHora,
-                                etiqueta: 'Valor hora',
-                                alEditar: () => _nightsEditado = true,
+                          ),
+                      ],
+                    ),
+                    FormularioLugar(
+                      etiqueta: 'Agregar parada',
+                      cerca: uni?.campus,
+                      limpiarAlElegir: true,
+                      alElegir: (l) =>
+                          setState(() => _paradas = [..._paradas, l]),
+                    ),
+                    const SizedBox(height: 16),
+                    SegmentedButton<Servicio>(
+                      segments: const [
+                        ButtonSegment(
+                          value: Servicio.nights,
+                          label: Text('Nights'),
+                        ),
+                        ButtonSegment(
+                          value: Servicio.airports,
+                          label: Text('Airports'),
+                        ),
+                      ],
+                      selected: {_servicio},
+                      onSelectionChanged: (s) => setState(() {
+                        _servicio = s.first;
+                        _error = null;
+                      }),
+                    ),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            controller: _fecha,
+                            focusNode: _focoFecha,
+                            onChanged: (_) => setState(_sincronizarTarifas),
+                            decoration: InputDecoration(
+                              labelText: 'Fecha',
+                              hintText: 'aaaa-mm-dd',
+                              suffixIcon: IconButton(
+                                tooltip: 'Elegir fecha',
+                                icon: const Icon(Icons.calendar_today_outlined),
+                                onPressed: _elegirFecha,
                               ),
                             ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: _CampoPesos(
-                                controlador: _valorMinuto,
-                                etiqueta: 'Valor minuto extra',
-                                alEditar: () => _nightsEditado = true,
-                              ),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: TextField(
+                            controller: _hora,
+                            focusNode: _focoHora,
+                            decoration: const InputDecoration(
+                              labelText: 'Hora',
+                              hintText: 'HH:mm',
                             ),
-                          ],
-                        )
-                      else
-                        SizedBox(
-                          width: 260,
-                          child: _CampoPesos(
-                            controlador: _tarifaFija,
-                            etiqueta: 'Tarifa fija',
-                            alEditar: () => _tarifaFijaEditada = true,
                           ),
                         ),
-                      const SizedBox(height: 12),
-                      SizedBox(
-                        width: 320,
-                        child: DropdownButtonFormField<String?>(
-                          initialValue: _conductor?.id,
-                          decoration: const InputDecoration(
-                            labelText: 'Conductor (opcional)',
-                          ),
-                          items: [
-                            const DropdownMenuItem<String?>(
-                              value: null,
-                              child: Text('Sin asignar'),
-                            ),
-                            for (final c in conductores)
-                              DropdownMenuItem<String?>(
-                                value: c.id,
-                                child: Text(c.nombre),
-                              ),
-                          ],
-                          onChanged: (id) => setState(() {
-                            _conductor = conductores
-                                .where((c) => c.id == id)
-                                .firstOrNull;
-                          }),
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-                      if (_error != null)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 8),
-                          child: Text(
-                            _error!,
-                            style: TextStyle(color: t.colorScheme.error),
-                          ),
-                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    if (_servicio == Servicio.nights)
                       Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          FilledButton(
-                            onPressed: _guardando ? null : _guardar,
-                            child: const Text('Guardar'),
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Horas pactadas',
+                                style: t.textTheme.labelMedium,
+                              ),
+                              Row(
+                                children: [
+                                  IconButton(
+                                    tooltip: 'Menos media hora',
+                                    icon: const Icon(
+                                      Icons.remove_circle_outline,
+                                    ),
+                                    onPressed: _horas <= 0.5
+                                        ? null
+                                        : () => setState(() => _horas -= 0.5),
+                                  ),
+                                  Text(
+                                    _horasTexto(_horas),
+                                    style: t.textTheme.titleMedium,
+                                  ),
+                                  IconButton(
+                                    tooltip: 'Más media hora',
+                                    icon: const Icon(Icons.add_circle_outline),
+                                    onPressed: () =>
+                                        setState(() => _horas += 0.5),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                          const SizedBox(width: 16),
+                          Expanded(
+                            child: _CampoPesos(
+                              controlador: _valorHora,
+                              foco: _focoValorHora,
+                              etiqueta: 'Valor hora',
+                              alEditar: () => _nightsEditado = true,
+                            ),
                           ),
                           const SizedBox(width: 12),
-                          TextButton(
-                            onPressed: () => context.go('/hoy'),
-                            child: const Text('Cancelar'),
+                          Expanded(
+                            child: _CampoPesos(
+                              controlador: _valorMinuto,
+                              foco: _focoValorMinuto,
+                              etiqueta: 'Valor minuto extra',
+                              alEditar: () => _nightsEditado = true,
+                            ),
                           ),
-                          const SizedBox(width: 12),
-                          Text('Enter guarda', style: t.textTheme.bodySmall),
                         ],
+                      )
+                    else
+                      SizedBox(
+                        width: 260,
+                        child: _CampoPesos(
+                          controlador: _tarifaFija,
+                          foco: _focoTarifaFija,
+                          etiqueta: 'Tarifa fija',
+                          alEditar: () => _tarifaFijaEditada = true,
+                        ),
                       ),
-                    ],
-                  ),
+                    const SizedBox(height: 12),
+                    SizedBox(
+                      width: 320,
+                      child: DropdownButtonFormField<String?>(
+                        initialValue: _conductor?.id,
+                        decoration: const InputDecoration(
+                          labelText: 'Conductor (opcional)',
+                        ),
+                        items: [
+                          const DropdownMenuItem<String?>(
+                            value: null,
+                            child: Text('Sin asignar'),
+                          ),
+                          for (final c in conductores)
+                            DropdownMenuItem<String?>(
+                              value: c.id,
+                              child: Text(c.nombre),
+                            ),
+                        ],
+                        onChanged: (id) => setState(() {
+                          _conductor = conductores
+                              .where((c) => c.id == id)
+                              .firstOrNull;
+                        }),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    if (_error != null)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: Text(
+                          _error!,
+                          style: TextStyle(color: t.colorScheme.error),
+                        ),
+                      ),
+                    Row(
+                      children: [
+                        FilledButton(
+                          onPressed: _guardando ? null : _guardar,
+                          child: const Text('Guardar'),
+                        ),
+                        const SizedBox(width: 12),
+                        TextButton(
+                          onPressed: () => context.go('/hoy'),
+                          child: const Text('Cancelar'),
+                        ),
+                        const SizedBox(width: 12),
+                        Text('Enter guarda', style: t.textTheme.bodySmall),
+                      ],
+                    ),
+                  ],
                 ),
               ),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
@@ -552,11 +601,13 @@ class _CampoPesos extends StatelessWidget {
     required this.controlador,
     required this.etiqueta,
     required this.alEditar,
+    required this.foco,
   });
 
   final TextEditingController controlador;
   final String etiqueta;
   final VoidCallback alEditar;
+  final FocusNode foco;
 
   @override
   Widget build(BuildContext context) {
@@ -566,6 +617,7 @@ class _CampoPesos extends StatelessWidget {
         final n = _pesos(v.text);
         return TextField(
           controller: controlador,
+          focusNode: foco,
           keyboardType: TextInputType.number,
           inputFormatters: [FilteringTextInputFormatter.digitsOnly],
           onChanged: (_) => alEditar(),
