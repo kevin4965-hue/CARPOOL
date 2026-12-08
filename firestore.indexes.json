@@ -4,8 +4,28 @@
       "collectionGroup": "viajes",
       "queryScope": "COLLECTION",
       "fields": [
-        { "fieldPath": "horarioId", "order": "ASCENDING" },
-        { "fieldPath": "fecha", "order": "ASCENDING" }
+        {
+          "fieldPath": "horarioId",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "fecha",
+          "order": "ASCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "usuarios",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "rol",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "universidades",
+          "arrayConfig": "CONTAINS"
+        }
       ]
     }
   ],

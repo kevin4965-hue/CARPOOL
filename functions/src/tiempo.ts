@@ -34,3 +34,8 @@ export function diaSemanaIso(fecha: string): number {
   const dow = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
   return dow === 0 ? 7 : dow;
 }
+
+/** "HH:mm" de Bogota para un instante. */
+export function horaBogota(instante: Date): string {
+  return new Date(instante.getTime() - DESFASE_BOGOTA_MS).toISOString().slice(11, 16);
+}
