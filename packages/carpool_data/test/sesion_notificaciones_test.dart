@@ -65,6 +65,21 @@ void main() {
       await auth.signOut();
       expect(auth.currentUser, isNull);
     });
+
+    test('alCerrarSesion no se bloquea si quitarToken nunca se confirma',
+        () async {
+      final eventos = <String>[];
+      final m = MensajeriaFalsa(eventos);
+      final n = Notificaciones(m, esperaAck: const Duration(milliseconds: 50));
+      await n.iniciar(UsuariosRepo(db, auth));
+      eventos.clear();
+
+      final repo = _SinRed(db, auth, eventos);
+      await n.alCerrarSesion(repo).timeout(const Duration(seconds: 2));
+      // La escritura se emitió y el token local se borró igualmente.
+      expect(eventos, ['quitar:tok1', 'borrarToken']);
+      expect(auth.currentUser, isNotNull);
+    });
   });
 
   group('sesionDesde', () {
@@ -154,4 +169,15 @@ class _FirestoreDenegado extends FakeFirebaseFirestore {
   @override
   CollectionReference<Map<String, dynamic>> collection(String path) =>
       throw FirebaseException(plugin: 'cloud_firestore', code: 'permission-denied');
+}
+
+class _SinRed extends UsuariosRepo {
+  _SinRed(super.db, super.auth, this.eventos);
+  final List<String> eventos;
+
+  @override
+  Future<void> quitarToken(String token) {
+    eventos.add('quitar:$token');
+    return Completer<void>().future;
+  }
 }

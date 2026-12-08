@@ -31,8 +31,14 @@ class MensajeriaFirebase implements Mensajeria {
 }
 
 class Notificaciones {
-  Notificaciones(this._mensajeria);
+  Notificaciones(this._mensajeria,
+      {this.esperaAck = const Duration(seconds: 3)});
   final Mensajeria _mensajeria;
+
+  /// Tiempo máximo que `alCerrarSesion` espera la confirmación del servidor
+  /// al quitar el token. Sin red la escritura queda pendiente (y se envía al
+  /// volver la conexión) pero no debe impedir cerrar sesión.
+  final Duration esperaAck;
   StreamSubscription<String>? _renovacion;
 
   /// Pide permiso, registra el token de este teléfono y escucha su renovación.
@@ -50,7 +56,13 @@ class Notificaciones {
     await _renovacion?.cancel();
     _renovacion = null;
     final token = await _mensajeria.token();
-    if (token != null) await repo.quitarToken(token);
+    // La escritura se emite ya (antes de `signOut`); solo se acota la espera.
+    final quitando = token == null ? null : repo.quitarToken(token);
+    try {
+      await quitando?.timeout(esperaAck);
+    } on TimeoutException {
+      // Sin red: queda pendiente y se sincroniza después.
+    }
     await _mensajeria.borrarToken();
   }
 }
