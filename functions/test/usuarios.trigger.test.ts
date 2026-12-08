@@ -83,6 +83,8 @@ describe("callables de usuarios", { timeout: 60000 }, () => {
     });
 
     await db.doc(`usuarios/${uid}`).update({ tokens: ["t1"] });
+    const antes = (await auth.getUser(uid)).tokensValidAfterTime;
+    await new Promise((r) => setTimeout(r, 1200)); // resolución de 1 s
     const d = await llamar("cambiarActivo", admin, { uid, activo: false });
     expect(d.body.result).toEqual({ ok: true });
     expect((await auth.getUser(uid)).disabled).toBe(true);
@@ -91,7 +93,8 @@ describe("callables de usuarios", { timeout: 60000 }, () => {
     expect(doc.tokens).toEqual([]);
     expect((await db.doc(`conductores/${uid}`).get()).data()!.activo).toBe(false);
 
-    expect((await auth.getUser(uid)).tokensValidAfterTime).toBeTruthy();
+    const despues = (await auth.getUser(uid)).tokensValidAfterTime;
+    expect(new Date(despues!).getTime()).toBeGreaterThan(new Date(antes!).getTime());
 
     await llamar("cambiarActivo", admin, { uid, activo: true });
     expect((await auth.getUser(uid)).disabled).toBe(false);
