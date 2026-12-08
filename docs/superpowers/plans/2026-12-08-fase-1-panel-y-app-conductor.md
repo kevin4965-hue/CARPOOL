@@ -473,7 +473,7 @@ expect(decidirAvisos({ programadoPara: addMin(t, 10), estado: 'asignado', conduc
 - [ ] **Step 1: Pruebas de widget que fallan:**
   - guardar un estudiante sin la casilla de autorización muestra «Falta la autorización de datos» y no llama al repo;
   - un despachador no ve los menús «Universidades» ni «Tarifas»;
-  - el admin cambia la hora de Nights a 65000 y se llama UniversidadesRepo.actualizar con 	arifas.nights.valorHora: 65000; un viaje ya creado conserva su 	arifa.valorHora (prueba con ake_cloud_firestore);
+  - el admin cambia la hora de Nights a 65000 y se llama `UniversidadesRepo.actualizar` con `tarifas.nights.valorHora: 65000`; un viaje ya creado conserva su `tarifa.valorHora` (prueba con `fake_cloud_firestore`);
   - un conductor que entra al panel ve el aviso de la app móvil.
 - [ ] **Step 2: Correr** `flutter test apps/panel` → FAIL.
 - [ ] **Step 3: Implementar.** El script de Maps JS va en `web/index.html`; la clave se pasa con `--dart-define=MAPS_KEY`.
