@@ -58,6 +58,18 @@ service cloud.firestore {
         && deMisUnis(request.resource.data.universidadId));
     }
 
+    // Al asignar o cambiar el conductor de un viaje, el conductor debe operar en la
+    // universidad del viaje (sus datos y los de los estudiantes no salen de ella).
+    function conductorDeLaUni() {
+      let c = request.resource.data.get('conductorId', null);
+      let u = request.resource.data.universidadId;
+      return c == null
+        || (resource != null
+          && resource.data.get('conductorId', null) == c
+          && resource.data.get('universidadId', null) == u)
+        || get(/databases/$(database)/documents/conductores/$(c)).data.universidades.hasAny([u]);
+    }
+
     // ---------- usuarios (los crean y administran las Functions) ----------
     match /usuarios/{usuarioId} {
       allow get: if (autenticado() && usuarioId == uid() && activo()) || esAdmin();
@@ -88,9 +100,9 @@ service cloud.firestore {
     // ---------- viajes ----------
     match /viajes/{viajeId} {
       allow read: if puedeLeerViaje(resource.data);
-      allow create: if creaEnSuUni();
+      allow create: if creaEnSuUni() && conductorDeLaUni();
       allow delete: if leeDeSuUni();
-      allow update: if editaEnSuUni()
+      allow update: if (editaEnSuUni() && conductorDeLaUni())
         || (esConductor()
           && resource.data.conductorId == uid()
           && cambiaSolo(['estado', 'actualizadoEn'])
@@ -120,7 +132,9 @@ service cloud.firestore {
             && request.resource.data.lat is number
             && request.resource.data.lng is number
             && request.resource.data.at is timestamp
-            && request.resource.data.expiraEn is timestamp);
+            && request.resource.data.expiraEn is timestamp
+            && request.resource.data.expiraEn > request.time
+            && request.resource.data.expiraEn <= request.time + duration.value(91, 'd'));
       }
     }
 

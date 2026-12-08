@@ -36,6 +36,7 @@ const COND_A = id("condA");
 const COND_B = id("condB");
 const COND_U2 = id("condU2");
 const COND_OFF = id("condOff");
+const DESP_OFF = id("despOff");
 
 let env: RulesTestEnvironment;
 
@@ -46,6 +47,7 @@ const claims: Record<string, { rol: string; unis: string[] }> = {
   [COND_B]: { rol: "conductor", unis: [U1] },
   [COND_U2]: { rol: "conductor", unis: [U2] },
   [COND_OFF]: { rol: "conductor", unis: [U1] },
+  [DESP_OFF]: { rol: "despachador", unis: [U1] },
 };
 
 function como(uid: string): Firestore {
@@ -102,6 +104,7 @@ beforeAll(async () => {
     await setDoc(doc(db, "usuarios", COND_B), usuario("conductor", [U1]));
     await setDoc(doc(db, "usuarios", COND_U2), usuario("conductor", [U2]));
     await setDoc(doc(db, "usuarios", COND_OFF), usuario("conductor", [U1], false));
+    await setDoc(doc(db, "usuarios", DESP_OFF), usuario("despachador", [U1], false));
 
     const conductor = (universidades: string[]) => ({
       nombre: "c",
@@ -188,6 +191,39 @@ describe("aislamiento por universidad (despachador)", () => {
     await assertFails(getDocs(collection(db, "ubicaciones")));
   });
 
+  it("el despachador solo asigna conductores que operan en la universidad del viaje", async () => {
+    const vid = await sembrarViaje("asignar", U1, COND_A, "pendiente");
+    const db = como(DESP1);
+    await assertFails(updateDoc(doc(db, "viajes", vid), { conductorId: COND_U2 }));
+    await assertSucceeds(updateDoc(doc(db, "viajes", vid), { conductorId: COND_B }));
+    await assertFails(setDoc(doc(db, "viajes", id("crearU2cond")), viaje(U1, COND_U2, "asignado")));
+  });
+
+  it("el despachador de U1 no lee eventos ni recorrido de un viaje de U2", async () => {
+    const vid = await sembrarViaje("subU2", U2, COND_U2, "enCurso");
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore() as unknown as Firestore;
+      await setDoc(doc(db, "viajes", vid, "eventos", "e1"), {
+        estado: "enCurso", telefonoAt: Timestamp.now(), servidorAt: Timestamp.now(), autorUid: COND_U2,
+      });
+      await setDoc(doc(db, "viajes", vid, "recorrido", "p1"), {
+        lat: 4.6, lng: -74.1, at: Timestamp.now(), expiraEn: Timestamp.now(),
+      });
+    });
+    const db = como(DESP1);
+    await assertFails(getDoc(doc(db, "viajes", vid, "eventos", "e1")));
+    await assertFails(getDocs(collection(db, "viajes", vid, "eventos")));
+    await assertFails(getDoc(doc(db, "viajes", vid, "recorrido", "p1")));
+    await assertFails(getDocs(collection(db, "viajes", vid, "recorrido")));
+  });
+
+  it("un despachador desactivado no lee los viajes de su universidad", async () => {
+    const vid = await sembrarViaje("despOff", U1, COND_A, "asignado");
+    const db = como(DESP_OFF);
+    await assertFails(getDoc(doc(db, "viajes", vid)));
+    await assertFails(getDocs(query(collection(db, "viajes"), where("universidadId", "in", [U1]))));
+  });
+
   it("el despachador no puede crear usuarios ni cambiar la tarifa de una universidad", async () => {
     const db = como(DESP1);
     await assertFails(setDoc(doc(db, "usuarios", id("nuevo")), { rol: "conductor", activo: true }));
@@ -204,6 +240,7 @@ describe("conductor", () => {
     await assertSucceeds(getDoc(doc(como(COND_A), "viajes", vA)));
     await assertFails(getDoc(doc(como(COND_A), "viajes", vB)));
     await assertSucceeds(getDocs(query(collection(como(COND_A), "viajes"), where("conductorId", "==", COND_A))));
+    await assertFails(getDocs(collection(como(COND_A), "viajes")));
   });
 
   it("avanza asignado → enCamino, pero no salta de asignado a enCurso", async () => {
@@ -325,6 +362,10 @@ describe("conductor", () => {
     await assertSucceeds(addDoc(collection(como(COND_A), "viajes", vA, "recorrido"), punto));
     await assertFails(addDoc(collection(como(COND_A), "viajes", vB, "recorrido"), punto));
     await assertFails(addDoc(collection(como(COND_A), "viajes", vA, "recorrido"), { ...punto, extra: 1 }));
+    const dosAnios = Timestamp.fromMillis(Date.now() + 2 * 365 * 86_400_000);
+    await assertFails(addDoc(collection(como(COND_A), "viajes", vA, "recorrido"), { ...punto, expiraEn: dosAnios }));
+    const pasado = Timestamp.fromMillis(Date.now() - 60_000);
+    await assertFails(addDoc(collection(como(COND_A), "viajes", vA, "recorrido"), { ...punto, expiraEn: pasado }));
   });
 
   it("escribe y borra su ubicación, sin cambiar sus universidades", async () => {
