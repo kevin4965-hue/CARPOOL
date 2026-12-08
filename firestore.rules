@@ -1,9 +1,156 @@
 rules_version = '2';
-// Placeholder: la Tarea 8 escribe las reglas reales.
+// Reglas por rol (claim `rol`) y universidad (claim `unis`). Las Cloud Functions usan el
+// Admin SDK y no pasan por aquí. Lo que no está listado queda negado.
 service cloud.firestore {
   match /databases/{database}/documents {
-    match /{document=**} {
-      allow read, write: if false;
+
+    // ---------- Sesión y rol ----------
+    function autenticado() { return request.auth != null; }
+    function uid() { return request.auth.uid; }
+    function rol() { return request.auth.token.get('rol', ''); }
+    function unis() { return request.auth.token.get('unis', []); }
+
+    // Un usuario con `activo != true` (o sin documento) no lee ni escribe nada.
+    function activo() {
+      return get(/databases/$(database)/documents/usuarios/$(request.auth.uid)).data.activo == true;
+    }
+
+    function esAdmin() { return autenticado() && rol() == 'admin' && activo(); }
+    function esDespachador() { return autenticado() && rol() == 'despachador' && activo(); }
+    function esConductor() { return autenticado() && rol() == 'conductor' && activo(); }
+
+    function deMisUnis(universidadId) { return universidadId in unis(); }
+    function cambiaSolo(campos) {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(campos);
+    }
+
+    // Copia de `accionesConductor` (packages/carpool_core/lib/src/estados.dart).
+    function accionesConductor() {
+      return {
+        'asignado': ['enCamino'],
+        'enCamino': ['enElPunto'],
+        'enElPunto': ['enCurso'],
+        'enCurso': ['enEspera', 'finalizado'],
+        'enEspera': ['enCurso', 'finalizado']
+      };
+    }
+
+    function viajeDoc(viajeId) { return /databases/$(database)/documents/viajes/$(viajeId); }
+
+    // Quién lee un viaje (dado su contenido).
+    function puedeLeerViaje(v) {
+      return esAdmin()
+        || (esDespachador() && deMisUnis(v.universidadId))
+        || (esConductor() && v.conductorId == uid());
+    }
+
+    // Documentos de negocio con `universidadId` (estudiantes, horarios, viajes).
+    function leeDeSuUni() {
+      return esAdmin() || (esDespachador() && deMisUnis(resource.data.universidadId));
+    }
+    function creaEnSuUni() {
+      return esAdmin() || (esDespachador() && deMisUnis(request.resource.data.universidadId));
+    }
+    // El despachador no puede mover un documento a otra universidad.
+    function editaEnSuUni() {
+      return esAdmin() || (esDespachador()
+        && deMisUnis(resource.data.universidadId)
+        && deMisUnis(request.resource.data.universidadId));
+    }
+
+    // ---------- usuarios (los crean y administran las Functions) ----------
+    match /usuarios/{usuarioId} {
+      allow get: if (autenticado() && usuarioId == uid() && activo()) || esAdmin();
+      allow list: if esAdmin();
+      allow update: if autenticado() && usuarioId == uid() && activo()
+        && cambiaSolo(['tokens', 'aceptoPrivacidadEn']);
+    }
+
+    // ---------- universidades ----------
+    match /universidades/{universidadId} {
+      allow read: if autenticado() && activo();
+      allow write: if esAdmin();
+    }
+
+    // ---------- estudiantes y horarios ----------
+    match /estudiantes/{estudianteId} {
+      allow read, delete: if leeDeSuUni();
+      allow create: if creaEnSuUni();
+      allow update: if editaEnSuUni();
+    }
+
+    match /horarios/{horarioId} {
+      allow read, delete: if leeDeSuUni();
+      allow create: if creaEnSuUni();
+      allow update: if editaEnSuUni();
+    }
+
+    // ---------- viajes ----------
+    match /viajes/{viajeId} {
+      allow read: if puedeLeerViaje(resource.data);
+      allow create: if creaEnSuUni();
+      allow delete: if leeDeSuUni();
+      allow update: if editaEnSuUni()
+        || (esConductor()
+          && resource.data.conductorId == uid()
+          && cambiaSolo(['estado', 'actualizadoEn'])
+          && resource.data.estado in accionesConductor()
+          && request.resource.data.estado in accionesConductor()[resource.data.estado]);
+
+      // Eventos: inmutables; solo los crea el conductor del viaje, con la hora del servidor.
+      match /eventos/{eventoId} {
+        allow read: if puedeLeerViaje(get(viajeDoc(viajeId)).data);
+        allow create: if esConductor()
+          && request.resource.data.keys().hasOnly(['estado', 'telefonoAt', 'servidorAt', 'autorUid'])
+          && request.resource.data.autorUid == uid()
+          && request.resource.data.servidorAt == request.time
+          && request.resource.data.telefonoAt is timestamp
+          && getAfter(viajeDoc(viajeId)).data.conductorId == uid()
+          && request.resource.data.estado == getAfter(viajeDoc(viajeId)).data.estado;
+      }
+
+      // Recorrido: puntos GPS con TTL en `expiraEn`.
+      match /recorrido/{puntoId} {
+        allow read: if puedeLeerViaje(get(viajeDoc(viajeId)).data);
+        allow update, delete: if esAdmin();
+        allow create: if esAdmin()
+          || (esConductor()
+            && get(viajeDoc(viajeId)).data.conductorId == uid()
+            && request.resource.data.keys().hasOnly(['lat', 'lng', 'at', 'expiraEn'])
+            && request.resource.data.lat is number
+            && request.resource.data.lng is number
+            && request.resource.data.at is timestamp
+            && request.resource.data.expiraEn is timestamp);
+      }
+    }
+
+    // ---------- conductores ----------
+    match /conductores/{conductorId} {
+      allow read: if esAdmin()
+        || (esDespachador() && resource.data.universidades.hasAny(unis()))
+        || (esConductor() && conductorId == uid());
+      allow create, delete: if esAdmin();
+      allow update: if esAdmin()
+        || (esConductor() && conductorId == uid()
+          && cambiaSolo(['enTurno'])
+          && request.resource.data.enTurno is bool);
+    }
+
+    // ---------- ubicaciones (id = uid del conductor) ----------
+    match /ubicaciones/{conductorId} {
+      allow read: if esAdmin()
+        || (esDespachador() && resource.data.universidades.hasAny(unis()))
+        || (esConductor() && conductorId == uid());
+      allow delete: if esAdmin() || (esConductor() && conductorId == uid());
+      // `universidades` debe ser igual a la del documento del conductor: nadie se hace
+      // visible a otra universidad. `at` es la hora del servidor.
+      allow create, update: if esConductor() && conductorId == uid()
+        && request.resource.data.keys().hasOnly(['lat', 'lng', 'velocidad', 'at', 'universidades'])
+        && request.resource.data.lat is number
+        && request.resource.data.lng is number
+        && request.resource.data.at == request.time
+        && request.resource.data.universidades
+          == get(/databases/$(database)/documents/conductores/$(conductorId)).data.universidades;
     }
   }
 }

@@ -9,6 +9,7 @@
     "build": "tsc",
     "test": "vitest run --exclude \"test/reglas*.test.ts\" --exclude \"**/*.trigger.test.ts\"",
     "test:emulador": "npm run build && firebase emulators:exec --only firestore,auth,functions --project demo-carpool \"vitest run test/reglas test/cobro.trigger test/usuarios.trigger test/fcm.trigger test/planear.trigger test/avisos.trigger --no-file-parallelism --passWithNoTests\"",
+    "test:reglas": "firebase emulators:exec --only firestore --project demo-carpool \"vitest run test/reglas\"",
     "asignar-admin": "tsx scripts/asignar-admin.ts",
     "typecheck:scripts": "tsc -p tsconfig.scripts.json"
   },
