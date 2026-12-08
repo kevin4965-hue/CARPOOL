@@ -530,7 +530,7 @@ expect(decidirAvisos({ programadoPara: addMin(t, 10), estado: 'asignado', conduc
   - a las 7:50 un viaje de las 8:00 en `asignado` se pinta como alerta, y uno en `enCamino` no;
   - el formulario rellena la casa del estudiante y la hora por defecto (con `ahora` 7:10 → 8:00);
   - no guarda sin estudiante ni recogida;
-  - en Airports con fecha sábado 2026-12-12 propone $ 80.000; al cambiar a lunes 2026-12-14 propone $ 70.000; si el despachador escribió otro valor, cambiar la fecha no lo pisa;
+  - en Airports con fecha sábado 2026-12-12 propone `$ 80.000`; al cambiar a lunes 2026-12-14 propone `$ 70.000`; si el despachador escribió otro valor, cambiar la fecha no lo pisa;
   - `Enter` guarda y vuelve a «Hoy».
 - [ ] **Step 2: Correr** → FAIL.
 - [ ] **Step 3: Implementar.**
