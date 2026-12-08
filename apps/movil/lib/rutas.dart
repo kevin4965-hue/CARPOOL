@@ -7,6 +7,8 @@ import 'package:material_ui/material_ui.dart';
 import 'features/acceso/login_page.dart';
 import 'features/acceso/privacidad_page.dart';
 import 'features/conductor/conductor_page.dart';
+import 'features/conductor/mis_viajes_page.dart';
+import 'features/conductor/viaje_page.dart';
 import 'features/despachador/despachador_page.dart';
 
 /// Uids que ya aceptaron el aviso en este arranque. `sesionProvider` solo se
@@ -36,7 +38,9 @@ String? redirigirSegunSesion(
   final acepto = s.aceptoPrivacidadEn != null || aceptadas.contains(s.uid);
   if (!acepto) return ubicacion == '/privacidad' ? null : '/privacidad';
   final destino = s.rol == Rol.conductor ? '/conductor' : '/despachador';
-  return ubicacion == destino ? null : destino;
+  // Las subrutas del rol (/conductor/viajes...) también valen.
+  if (ubicacion == destino || ubicacion.startsWith('$destino/')) return null;
+  return destino;
 }
 
 final routerProvider = Provider<GoRouter>((ref) {
@@ -54,7 +58,17 @@ final routerProvider = Provider<GoRouter>((ref) {
     routes: [
       GoRoute(path: '/login', builder: (_, __) => const LoginPage()),
       GoRoute(path: '/privacidad', builder: (_, __) => const PrivacidadPage()),
-      GoRoute(path: '/conductor', builder: (_, __) => const ConductorPage()),
+      GoRoute(
+        path: '/conductor',
+        builder: (_, __) => const ConductorPage(),
+        routes: [
+          GoRoute(path: 'viajes', builder: (_, __) => const MisViajesPage()),
+          GoRoute(
+            path: 'viaje/:id',
+            builder: (_, s) => ViajePage(viajeId: s.pathParameters['id']!),
+          ),
+        ],
+      ),
       GoRoute(
         path: '/despachador',
         builder: (_, __) => const DespachadorPage(),
