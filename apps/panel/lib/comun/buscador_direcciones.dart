@@ -71,7 +71,9 @@ class BuscadorPlaces implements BuscadorDirecciones {
   @override
   Future<Lugar> detalle(String placeId) async {
     final r = await _http.get(
-      Uri.parse('$_base/places/$placeId?languageCode=es'),
+      Uri.parse(
+        '$_base/places/${Uri.encodeComponent(placeId)}?languageCode=es',
+      ),
       headers: _cabeceras('displayName,formattedAddress,location'),
     );
     if (r.statusCode != 200) throw Exception('Places detalle: ${r.statusCode}');

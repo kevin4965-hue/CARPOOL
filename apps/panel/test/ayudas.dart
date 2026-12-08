@@ -1,6 +1,7 @@
 import 'package:carpool_core/carpool_core.dart';
 import 'package:carpool_data/carpool_data.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
@@ -88,4 +89,22 @@ void pantallaGrande(WidgetTester tester) {
   tester.view.physicalSize = const Size(1500, 1000);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
+}
+
+class _AuthFalso implements FirebaseAuth {
+  @override
+  dynamic noSuchMethod(Invocation i) => super.noSuchMethod(i);
+}
+
+class UsuariosEspia extends UsuariosRepo {
+  UsuariosEspia(FirebaseFirestore db) : super(db, _AuthFalso());
+  final cambios = <({String uid, List<String> unis})>[];
+
+  @override
+  Future<void> cambiarUniversidades(
+    String uid,
+    List<String> universidades,
+  ) async {
+    cambios.add((uid: uid, unis: universidades));
+  }
 }

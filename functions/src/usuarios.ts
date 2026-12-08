@@ -139,3 +139,40 @@ export const cambiarActivo = onCall(async (request) => {
   }
   return { ok: true };
 });
+
+export const cambiarUniversidades = onCall(async (request) => {
+  exigirAdmin(request);
+  const { uid, universidades } = (request.data ?? {}) as { uid?: unknown; universidades?: unknown };
+  if (!texto(uid)) throw new HttpsError("invalid-argument", "Falta el identificador del usuario.");
+  if (!Array.isArray(universidades) || universidades.length === 0 || !universidades.every((u) => texto(u))) {
+    throw new HttpsError("invalid-argument", "Debe indicar al menos una universidad.");
+  }
+  const unis = [...new Set(universidades as string[])];
+
+  const auth = getAuth();
+  const db = getFirestore();
+  const usuarioRef = db.doc(`usuarios/${uid}`);
+  const doc = await usuarioRef.get();
+  if (!doc.exists) throw new HttpsError("not-found", "El usuario no existe.");
+  const rol = doc.data()!.rol;
+  if (rol === "admin") {
+    throw new HttpsError("failed-precondition", "No se pueden cambiar las universidades de un administrador.");
+  }
+
+  // Claims primero (conservando el rol), luego documentos; revocar al final para
+  // que los nuevos claims apliquen en el siguiente refresco del token.
+  try {
+    const actual = (await auth.getUser(uid)).customClaims ?? {};
+    await auth.setCustomUserClaims(uid, { ...actual, rol, unis });
+  } catch (e) {
+    if ((e as { code?: string }).code === "auth/user-not-found") {
+      throw new HttpsError("not-found", "El usuario no existe en Auth.");
+    }
+    throw new HttpsError("internal", "No se pudo actualizar el usuario.");
+  }
+  await usuarioRef.update({ universidades: unis });
+  const cond = db.doc(`conductores/${uid}`);
+  if ((await cond.get()).exists) await cond.update({ universidades: unis });
+  await auth.revokeRefreshTokens(uid);
+  return { ok: true };
+});

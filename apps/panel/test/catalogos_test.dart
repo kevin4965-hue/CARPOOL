@@ -225,4 +225,67 @@ void main() {
     final nueva = docs.firstWhere((d) => d.data()['nombre'] == 'Dos').data();
     expect(nueva['tarifas'], Tarifas.iniciales.toMap());
   });
+
+  for (final pagina in ['Despachadores', 'Conductores']) {
+    testWidgets('el admin edita las universidades en $pagina', (tester) async {
+      pantallaGrande(tester);
+      final db = await baseDatos();
+      await db
+          .collection('universidades')
+          .doc('u2')
+          .set(
+            const Universidad(
+              id: 'u2',
+              nombre: 'Universidad Dos',
+              ciudad: 'Cali',
+              dominioCorreo: '',
+              campus: Coordenada(lat: 3.4, lng: -76.5),
+            ).toMap(),
+          );
+      if (pagina == 'Despachadores') {
+        await db.collection('usuarios').doc('x1').set({
+          'rol': 'despachador',
+          'nombre': 'Dora',
+          'universidades': ['u1'],
+          'activo': true,
+        });
+      } else {
+        await db
+            .collection('conductores')
+            .doc('x1')
+            .set(
+              Conductor(
+                id: 'x1',
+                nombre: 'Dora',
+                telefono: '3',
+                vehiculo: const Vehiculo(
+                  placa: 'ABC123',
+                  marca: 'K',
+                  modelo: 'P',
+                  color: 'R',
+                  cupos: 4,
+                ),
+                universidades: const ['u1'],
+              ).toMap(),
+            );
+      }
+      final repo = UsuariosEspia(db);
+      await tester.pumpWidget(
+        panel(admin, db, extra: [usuariosRepoProvider.overrideWithValue(repo)]),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(pagina));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Editar universidades'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilterChip, 'Universidad Dos'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'Guardar'));
+      await tester.pumpAndSettle();
+
+      expect(repo.cambios, hasLength(1));
+      expect(repo.cambios.single.uid, 'x1');
+      expect(repo.cambios.single.unis, ['u1', 'u2']);
+    });
+  }
 }

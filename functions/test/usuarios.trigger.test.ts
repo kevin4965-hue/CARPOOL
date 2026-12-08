@@ -120,6 +120,37 @@ describe("callables de usuarios", { timeout: 60000 }, () => {
     expect((await auth.getUser(uid)).disabled).toBe(false);
   });
 
+  it("cambiarUniversidades actualiza claims y documentos de un conductor", async () => {
+    const r = await llamar("crearUsuario", admin, nuevo({ email: "cond2@test.co" }));
+    const uid = r.body.result.uid as string;
+    const c = await llamar("cambiarUniversidades", admin, { uid, universidades: ["uni2", "uni3"] });
+    expect(c.body.result).toEqual({ ok: true });
+    expect((await auth.getUser(uid)).customClaims).toEqual({ rol: "conductor", unis: ["uni2", "uni3"] });
+    expect((await db.doc(`usuarios/${uid}`).get()).data()!.universidades).toEqual(["uni2", "uni3"]);
+    expect((await db.doc(`conductores/${uid}`).get()).data()!.universidades).toEqual(["uni2", "uni3"]);
+  });
+
+  it("cambiarUniversidades en un despachador no crea conductores/{uid}", async () => {
+    const r = await llamar("crearUsuario", admin, nuevo({ email: "desp2@test.co", rol: "despachador" }));
+    const uid = r.body.result.uid as string;
+    await llamar("cambiarUniversidades", admin, { uid, universidades: ["uni9"] });
+    expect((await auth.getUser(uid)).customClaims).toEqual({ rol: "despachador", unis: ["uni9"] });
+    expect((await db.doc(`conductores/${uid}`).get()).exists).toBe(false);
+  });
+
+  it("cambiarUniversidades: despachador denegado, validaciones, not-found y admin", async () => {
+    expect((await llamar("cambiarUniversidades", despachador, { uid: "x", universidades: ["a"] }))
+      .body.error.status).toBe("PERMISSION_DENIED");
+    expect((await llamar("cambiarUniversidades", admin, { uid: "x", universidades: [] }))
+      .body.error.status).toBe("INVALID_ARGUMENT");
+    expect((await llamar("cambiarUniversidades", admin, { uid: "fantasma2", universidades: ["a"] }))
+      .body.error.status).toBe("NOT_FOUND");
+    const uid = (await auth.getUserByEmail("admin@test.co")).uid;
+    await db.doc(`usuarios/${uid}`).set({ rol: "admin", activo: true, tokens: [] });
+    expect((await llamar("cambiarUniversidades", admin, { uid, universidades: ["a"] }))
+      .body.error.status).toBe("FAILED_PRECONDITION");
+  });
+
   it("si Firestore falla tras crear en Auth, se borra el usuario de Auth", async () => {
     const dbRoto = { batch: () => { throw new Error("falla"); }, doc: () => ({}) } as any;
     await expect(crearUsuarioLogica(nuevo({ email: "huerfano@test.co" }), dbRoto)).rejects.toMatchObject({

@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../comun/datos.dart';
+import '../../comun/dialogo_universidades.dart';
 import '../../comun/selector_universidades.dart';
 import '../../comun/tabla.dart';
 
@@ -39,7 +40,7 @@ class DespachadoresPage extends ConsumerWidget {
         ),
         const FilaTabla(
           encabezado: true,
-          pesos: [3, 4, 2, 2],
+          pesos: [3, 4, 2, 3],
           celdas: [
             Text('Nombre'),
             Text('Universidades'),
@@ -62,7 +63,7 @@ class DespachadoresPage extends ConsumerWidget {
                 itemBuilder: (_, i) {
                   final d = lista[i];
                   return FilaTabla(
-                    pesos: const [3, 4, 2, 2],
+                    pesos: const [3, 4, 2, 3],
                     celdas: [
                       Text(d.nombre),
                       Text(
@@ -71,12 +72,25 @@ class DespachadoresPage extends ConsumerWidget {
                             .join(', '),
                       ),
                       Text(d.activo ? 'Activo' : 'Desactivado'),
-                      Align(
-                        alignment: Alignment.centerRight,
-                        child: TextButton(
-                          onPressed: () => _cambiar(context, ref, d),
-                          child: Text(d.activo ? 'Desactivar' : 'Reactivar'),
-                        ),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.end,
+                        children: [
+                          IconButton(
+                            tooltip: 'Editar universidades',
+                            icon: const Icon(Icons.apartment_outlined),
+                            onPressed: () => editarUniversidades(
+                              context,
+                              ref,
+                              uid: d.uid,
+                              nombre: d.nombre,
+                              actuales: d.universidades,
+                            ),
+                          ),
+                          TextButton(
+                            onPressed: () => _cambiar(context, ref, d),
+                            child: Text(d.activo ? 'Desactivar' : 'Reactivar'),
+                          ),
+                        ],
                       ),
                     ],
                   );

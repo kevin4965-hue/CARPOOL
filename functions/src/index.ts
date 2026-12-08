@@ -68,6 +68,6 @@ export const alFinalizarViaje = onDocumentUpdated("viajes/{id}", async (event) =
   }
 });
 
-export { crearUsuario, cambiarActivo } from "./usuarios";
+export { crearUsuario, cambiarActivo, cambiarUniversidades } from "./usuarios";
 export { generarViajesNocturno, alCambiarHorario } from "./viajesFijos";
 export { revisarAvisos, alAsignar, alCrearViajeAPedido } from "./avisos";

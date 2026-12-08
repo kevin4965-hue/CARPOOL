@@ -43,6 +43,12 @@ class UsuariosRepo {
       .httpsCallable('cambiarActivo')
       .call({'uid': uid, 'activo': activo});
 
+  /// Callable `cambiarUniversidades` (admin): actualiza claims y documentos.
+  Future<void> cambiarUniversidades(String uid, List<String> universidades) =>
+      _functions
+          .httpsCallable('cambiarUniversidades')
+          .call({'uid': uid, 'universidades': universidades});
+
   Future<void> registrarToken(String token) =>
       _yo.update({'tokens': FieldValue.arrayUnion([token])});
 

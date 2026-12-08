@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../comun/datos.dart';
+import '../../comun/dialogo_universidades.dart';
 import '../../comun/selector_universidades.dart';
 import '../../comun/tabla.dart';
 import 'despachadores_page.dart' show mensajeError;
@@ -39,7 +40,7 @@ class ConductoresPage extends ConsumerWidget {
         ),
         const FilaTabla(
           encabezado: true,
-          pesos: [3, 2, 3, 3, 2, 2],
+          pesos: [3, 2, 3, 3, 2, 3],
           celdas: [
             Text('Nombre'),
             Text('Teléfono'),
@@ -67,7 +68,7 @@ class ConductoresPage extends ConsumerWidget {
                   final c = orden[i];
                   final v = c.vehiculo;
                   return FilaTabla(
-                    pesos: const [3, 2, 3, 3, 2, 2],
+                    pesos: const [3, 2, 3, 3, 2, 3],
                     celdas: [
                       Row(
                         children: [
@@ -100,23 +101,36 @@ class ConductoresPage extends ConsumerWidget {
                             ? 'En turno'
                             : 'Fuera de turno',
                       ),
-                      Align(
-                        alignment: Alignment.centerRight,
-                        child: TextButton(
-                          onPressed: () async {
-                            final m = ScaffoldMessenger.of(context);
-                            try {
-                              await ref
-                                  .read(usuariosRepoProvider)
-                                  .cambiarActivo(c.id, !c.activo);
-                            } catch (e) {
-                              m.showSnackBar(
-                                SnackBar(content: Text(mensajeError(e))),
-                              );
-                            }
-                          },
-                          child: Text(c.activo ? 'Desactivar' : 'Reactivar'),
-                        ),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.end,
+                        children: [
+                          IconButton(
+                            tooltip: 'Editar universidades',
+                            icon: const Icon(Icons.apartment_outlined),
+                            onPressed: () => editarUniversidades(
+                              context,
+                              ref,
+                              uid: c.id,
+                              nombre: c.nombre,
+                              actuales: c.universidades,
+                            ),
+                          ),
+                          TextButton(
+                            onPressed: () async {
+                              final m = ScaffoldMessenger.of(context);
+                              try {
+                                await ref
+                                    .read(usuariosRepoProvider)
+                                    .cambiarActivo(c.id, !c.activo);
+                              } catch (e) {
+                                m.showSnackBar(
+                                  SnackBar(content: Text(mensajeError(e))),
+                                );
+                              }
+                            },
+                            child: Text(c.activo ? 'Desactivar' : 'Reactivar'),
+                          ),
+                        ],
                       ),
                     ],
                   );
