@@ -1,6 +1,6 @@
 # Diseño: app de transporte para estudiantes universitarios
 
-Fecha: 2026-12-08 · Estado: borrador para aprobación
+Fecha: 2026-12-08 · Estado: para aprobación
 Nombre comercial de la app: **por definir** (lo decide el dueño del negocio). En el código se usa el nombre provisional `transporte_u`.
 
 ## 1. Intención
@@ -45,7 +45,7 @@ No es una copia de Uber. El modelo es de **conductor por horas con reservas**, n
 - **Mercado:** Colombia. Idioma español, moneda COP (sin decimales), zona horaria `America/Bogota`.
 - **Escala inicial:** 5 conductores, 20 estudiantes y 1 despachador (el dueño). El diseño debe aguantar decenas de universidades y miles de estudiantes sin cambiar la arquitectura.
 - **Costos:** empezar en planes gratuitos o de muy bajo costo (Firebase Spark/Blaze con uso mínimo; Google Maps dentro de la capa gratuita).
-- **Publicación en iPhone:** requiere una cuenta de Apple Developer (99 USD al año) y compilar en una Mac o en un servicio de compilación en la nube (por ejemplo Codemagic). En Google Play, la cuenta cuesta 25 USD una sola vez.
+- **iPhone desde la fase 1:** hay conductores con iPhone, así que la app del conductor sale para Android **y** iPhone desde la fase 1. El dueño tiene una **Mac** para compilar la versión de iPhone. Para instalarla en los iPhone de los conductores (TestFlight) y publicarla en la App Store hace falta una cuenta de Apple Developer (99 USD al año). En Google Play, la cuenta cuesta 25 USD una sola vez.
 - **Ubicación en segundo plano:** Android exige un servicio en primer plano con notificación visible; iOS exige el permiso de ubicación "Siempre" y justificar su uso en la revisión de la App Store.
 - **Entorno del dueño:** Windows con Android Studio, un Samsung Galaxy A07 para pruebas y GitHub (`kevin4965-hue`).
 
@@ -74,6 +74,13 @@ No es una copia de Uber. El modelo es de **conductor por horas con reservas**, n
 6. **Despacho manual:** el despachador asigna el conductor; no hay emparejamiento automático.
 7. **El cronómetro del viaje lo lleva la app del conductor** (inicio, paradas y fin) y de él sale el cobro.
 8. **Verificación de estudiantes por correo institucional** (fase 2). *(Propuesta mía, no objetada.)*
+9. **Reglas de cobro** de 6.7, confirmadas por el dueño.
+10. **Android y iPhone desde la fase 1** para la app del conductor.
+
+**Decisiones mías, tomadas tras la revisión del diseño** (el dueño puede corregirlas):
+- **Alertas con el panel cerrado:** el administrador y los despachadores también pueden entrar a la app móvil con **rol de despachador**, una versión reducida con la agenda de hoy, el mapa y las alertas. Las alertas de 6.3 llegan como notificación push al celular. No se usa la notificación del navegador porque no es confiable, sobre todo en iPhone.
+- **Una sola organización** (el negocio del dueño) con muchas universidades. Los datos llevan igualmente el identificador de organización, por si algún día otras empresas usan la plataforma, pero no se construye la gestión de varias organizaciones.
+- **Horas del viaje:** cada cambio de estado guarda la hora del teléfono del conductor y la hora del servidor. El cronómetro funciona sin señal y los cambios se envían al volver la conexión. **El cobro usa la hora del teléfono**, y si difiere más de 2 minutos de la del servidor, el viaje queda marcado para revisión en el panel.
 
 ## 6. Fase 1 en detalle
 
@@ -93,8 +100,8 @@ En la fase 1 los únicos usuarios son el dueño y sus conductores. Las cuentas d
 - **Universidad:** nombre, ciudad, dominio de correo institucional (para la fase 2) y ubicación del campus.
 - **Estudiante (pasajero):** nombre, teléfono, universidad, direcciones guardadas (casa, etc.), notas y forma de pago habitual (incluida la mensualidad).
 - **Conductor:** nombre, teléfono, foto, vehículo (placa, marca, modelo, color, cupos), universidades o ciudad donde opera y estado (fuera de turno, disponible, asignado, en viaje).
-- **Tarifa:** valor por hora, minutos incluidos o mínimo a cobrar, valor del minuto adicional y si aplica a horarios fijos o a pedido. Por universidad, con la opción de ajustar el valor en cada viaje.
-- **Horario fijo (plantilla):** estudiante(s), días de la semana, hora de recogida, origen, destino, conductor habitual, vigencia (desde y hasta) y tarifa.
+- **Tarifa por hora (servicios a pedido):** valor por hora y valor del minuto adicional, por universidad, con la opción de ajustar los valores y las horas pactadas en cada viaje.
+- **Horario fijo (plantilla):** estudiante(s), días de la semana, hora de recogida, origen, destino, conductor habitual, vigencia (desde y hasta) y **tarifa fija por trayecto**.
 - **Viaje:**
   - Tipo (fijo o a pedido) y, si es fijo, la plantilla que lo generó.
   - Fecha y hora programadas.
@@ -102,8 +109,8 @@ En la fase 1 los únicos usuarios son el dueño y sus conductores. Las cuentas d
   - Conductor asignado.
   - Estado: `pendiente` → `asignado` → `en camino` → `en el punto` → `en curso` ⇄ `en espera` → `finalizado`, o `cancelado`.
   - Marcas de tiempo reales.
-  - Tarifa aplicada, minutos cobrables y total calculado.
-  - Método y estado de pago (`pendiente` o `pagado`), registrados a mano en la fase 1.
+  - Tarifa aplicada, minutos cobrables y total calculado del viaje.
+  - **Una línea por estudiante:** plan (`mensualidad`, `por viaje`), valor que le corresponde, método de pago y estado (`pendiente` o `pagado`). En la fase 1 el pago se marca a mano.
 - **Ubicación del conductor:** la última posición, con su hora, en un documento por conductor; además, el recorrido de cada viaje para resolver reclamos.
 
 ### 6.3 Horarios fijos sin depender de la memoria
@@ -148,12 +155,31 @@ En la fase 1 los únicos usuarios son el dueño y sus conductores. Las cuentas d
 - Botón para **abrir la ruta en Google Maps o Waze**.
 - Notificaciones de asignación y de recordatorio.
 
-### 6.7 Cálculo del cobro
+### 6.7 Cálculo del cobro (reglas confirmadas por el dueño)
 
-`total = valor_hora × horas_pactadas + max(0, minutos_reales − minutos_pactados) × valor_minuto_extra`
+**Servicios a pedido (por hora):**
 
-- **Minutos reales:** desde *Inicio del servicio* hasta *Fin del servicio*. Incluyen las esperas, porque el conductor queda a disposición. *(Mi propuesta; ver la pregunta abierta 1.)*
-- **Viajes de horario fijo con mensualidad:** el viaje queda con total 0 y método `mensualidad`; solo se registran los tiempos.
+```
+minutos_cobrables = minutos_servicio + max(0, minutos_espera_recogida − 5)
+total = valor_hora × horas_pactadas
+      + max(0, minutos_cobrables − horas_pactadas × 60) × valor_minuto_extra
+```
+
+- **Minutos de servicio:** desde *Inicio del servicio* hasta *Fin del servicio*. **Incluyen las esperas entre paradas**, porque el conductor queda a disposición.
+- **Espera al recoger:** el tiempo entre *Llegué* e *Inicio del servicio* tiene **5 minutos de cortesía**; lo que pase de 5 minutos se suma a los minutos cobrables.
+- **Lo pactado es el mínimo:** si el servicio dura menos que las horas pactadas, se cobran igual las horas pactadas.
+- **Minutos extra:** se cobra **cada minuto empezado**. Los segundos redondean siempre hacia arriba: 3 min 20 s = 4 minutos. Este redondeo se aplica tanto al exceso como a la espera al recoger.
+
+**Viajes de horario fijo:**
+- **Sin mensualidad:** **tarifa fija por trayecto**, definida en cada horario fijo. No depende del tiempo; los tiempos se registran igual.
+- **Con mensualidad:** el estudiante no paga ese viaje (método `mensualidad`, valor 0); solo se registran los tiempos.
+
+**Viajes con varios estudiantes:**
+- **El cobro y el pago se registran por estudiante dentro del viaje**, no por viaje. Cada estudiante tiene en el viaje su línea con plan, valor, método y estado de pago.
+- **Cada estudiante paga según su propio plan:** quien tiene mensualidad no paga ese viaje, y los demás pagan por el viaje.
+- **Reparto entre quienes pagan:** el total del viaje (por tiempo o por trayecto) se **divide en partes iguales entre los estudiantes que no tienen mensualidad**. *(Mi decisión; el dueño confirmó solo el caso mixto.)* El despachador puede ajustar a mano el valor de cada estudiante.
+
+El cálculo se hace en el servidor (Cloud Function) al finalizar el viaje, a partir de los tiempos registrados, y queda guardado con el desglose para mostrarlo en el panel y, en la fase 2, al estudiante.
 
 ### 6.8 Seguridad y datos
 
