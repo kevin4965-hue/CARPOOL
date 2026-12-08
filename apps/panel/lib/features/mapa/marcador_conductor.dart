@@ -49,6 +49,24 @@ class MarcadorModelo {
         };
 }
 
+/// Cómo se dibuja el pin: con matiz (colores saturados) o gris personalizado.
+/// El matiz no puede producir gris (da rojo), por eso es un caso aparte.
+class IconoMarcador {
+  const IconoMarcador.matiz(double this.matiz) : gris = false;
+  const IconoMarcador.gris() : matiz = null, gris = true;
+
+  final double? matiz;
+  final bool gris;
+}
+
+/// Especificación del icono del marcador [m].
+IconoMarcador iconoDe(MarcadorModelo m) {
+  if (m.sinSenal || m.estado == EstadoConductor.fueraDeTurno) {
+    return const IconoMarcador.gris();
+  }
+  return IconoMarcador.matiz(HSVColor.fromColor(m.color).hue);
+}
+
 /// Un marcador por conductor en turno que tenga ubicación.
 List<MarcadorModelo> marcadoresDe({
   required List<Conductor> conductores,

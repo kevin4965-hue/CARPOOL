@@ -93,6 +93,25 @@ void main() {
     });
   });
 
+  test('iconoDe: sin señal es gris, no un pin de matiz 0 (rojo)', () {
+    final m = marcadoresDe(
+      conductores: [_cond('s'), _cond('v'), _cond('d')],
+      ubicaciones: [
+        _ubi('s', _ahora.subtract(const Duration(minutes: 4))),
+        _ubi('v', _ahora),
+        _ubi('d', _ahora),
+      ],
+      viajesDeHoy: [_viaje('2', '08:00', EstadoViaje.enCurso, 'v')],
+      ahora: _ahora,
+    );
+    final porId = {for (final x in m) x.conductorId: iconoDe(x)};
+    expect(porId['s']!.gris, isTrue);
+    expect(porId['s']!.matiz, isNull);
+    expect(porId['v']!.gris, isFalse);
+    expect(porId['v']!.matiz, isNot(0));
+    expect(porId['d']!.gris, isFalse);
+  });
+
   testWidgets('la ficha muestra «sin señal» con ubicación de 4 minutos', (
     tester,
   ) async {

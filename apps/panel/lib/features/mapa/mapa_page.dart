@@ -1,5 +1,8 @@
+import 'dart:ui' as ui;
+
 import 'package:carpool_core/carpool_core.dart';
 import 'package:carpool_data/carpool_data.dart';
+import 'package:flutter/foundation.dart' show Uint8List;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:material_ui/material_ui.dart';
@@ -24,17 +27,54 @@ typedef ConstructorMapa =
       void Function(String conductorId) alTocar,
     );
 
-final constructorMapaProvider = Provider<ConstructorMapa>((_) => _mapaGoogle);
+final constructorMapaProvider = Provider<ConstructorMapa>(
+  (ref) =>
+      (context, marcadores, alTocar) => _mapaGoogle(
+        context,
+        marcadores,
+        alTocar,
+        ref.watch(iconoGrisProvider).value,
+      ),
+);
 
 // Centro por defecto: Bogotá.
 const _centroInicial = LatLng(4.65, -74.08);
 
-double _matiz(Color c) => HSVColor.fromColor(c).hue;
+/// Pin gris (círculo) para «sin señal»; el matiz del pin por defecto no
+/// puede ser gris.
+final iconoGrisProvider = FutureProvider<BitmapDescriptor>((_) async {
+  const lado = 40.0;
+  final grabador = ui.PictureRecorder();
+  final lienzo = Canvas(grabador);
+  lienzo.drawCircle(
+    const Offset(lado / 2, lado / 2),
+    lado / 2 - 2,
+    Paint()..color = colorSinSenal,
+  );
+  lienzo.drawCircle(
+    const Offset(lado / 2, lado / 2),
+    lado / 2 - 2,
+    Paint()
+      ..color = const Color(0xFFFFFFFF)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 3,
+  );
+  final imagen = await grabador.endRecording().toImage(40, 40);
+  final datos = await imagen.toByteData(format: ui.ImageByteFormat.png);
+  final Uint8List bytes = datos!.buffer.asUint8List();
+  return BitmapDescriptor.bytes(bytes, width: 24, height: 24);
+});
+
+BitmapDescriptor _icono(IconoMarcador i, BitmapDescriptor? gris) =>
+    i.gris
+    ? (gris ?? BitmapDescriptor.defaultMarker)
+    : BitmapDescriptor.defaultMarkerWithHue(i.matiz!);
 
 Widget _mapaGoogle(
   BuildContext context,
   List<MarcadorModelo> marcadores,
   void Function(String) alTocar,
+  BitmapDescriptor? gris,
 ) {
   return GoogleMap(
     initialCameraPosition: const CameraPosition(
@@ -46,7 +86,7 @@ Widget _mapaGoogle(
         Marker(
           markerId: MarkerId(m.conductorId),
           position: LatLng(m.lat, m.lng),
-          icon: BitmapDescriptor.defaultMarkerWithHue(_matiz(m.color)),
+          icon: _icono(iconoDe(m), gris),
           infoWindow: InfoWindow(
             title: m.nombre,
             snippet: '${m.etiquetaEstado} · ${m.hora}',
