@@ -5,4 +5,5 @@ environment:
 workspace:
   - packages/carpool_core
   - packages/carpool_data
+  - apps/movil
   - apps/panel

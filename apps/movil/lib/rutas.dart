@@ -1,0 +1,69 @@
+import 'package:carpool_core/carpool_core.dart';
+import 'package:carpool_data/carpool_data.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'features/acceso/login_page.dart';
+import 'features/acceso/privacidad_page.dart';
+import 'features/conductor/conductor_page.dart';
+import 'features/despachador/despachador_page.dart';
+
+/// Uids que ya aceptaron el aviso en este arranque. `sesionProvider` solo se
+/// recalcula al cambiar el token, así que sin esto el ruteo no vería la
+/// aceptación recién escrita en `usuarios/{uid}`.
+class PrivacidadAceptada extends Notifier<Set<String>> {
+  @override
+  Set<String> build() => const {};
+
+  void marcar(String uid) => state = {...state, uid};
+}
+
+final privacidadAceptadaProvider =
+    NotifierProvider<PrivacidadAceptada, Set<String>>(PrivacidadAceptada.new);
+
+/// Decide a dónde va [ubicacion] según la sesión (`null` = se queda).
+String? redirigirSegunSesion(
+  AsyncValue<Sesion?> sesion,
+  Set<String> aceptadas,
+  String ubicacion,
+) {
+  // Mientras carga la sesión se conserva la ruta pedida.
+  if (sesion.isLoading && !sesion.hasValue && !sesion.hasError) return null;
+  final s = sesion.value;
+  // Sin sesión, con la cuenta desactivada o con error: /login (que explica).
+  if (s == null || !s.activo) return ubicacion == '/login' ? null : '/login';
+  final acepto = s.aceptoPrivacidadEn != null || aceptadas.contains(s.uid);
+  if (!acepto) return ubicacion == '/privacidad' ? null : '/privacidad';
+  final destino = s.rol == Rol.conductor ? '/conductor' : '/despachador';
+  return ubicacion == destino ? null : destino;
+}
+
+final routerProvider = Provider<GoRouter>((ref) {
+  final cambios = ValueNotifier<int>(0);
+  ref.listen(sesionProvider, (_, __) => cambios.value++);
+  ref.listen(privacidadAceptadaProvider, (_, __) => cambios.value++);
+  final router = GoRouter(
+    initialLocation: '/login',
+    refreshListenable: cambios,
+    redirect: (context, state) => redirigirSegunSesion(
+      ref.read(sesionProvider),
+      ref.read(privacidadAceptadaProvider),
+      state.matchedLocation,
+    ),
+    routes: [
+      GoRoute(path: '/login', builder: (_, __) => const LoginPage()),
+      GoRoute(path: '/privacidad', builder: (_, __) => const PrivacidadPage()),
+      GoRoute(path: '/conductor', builder: (_, __) => const ConductorPage()),
+      GoRoute(
+        path: '/despachador',
+        builder: (_, __) => const DespachadorPage(),
+      ),
+    ],
+  );
+  ref.onDispose(() {
+    router.dispose();
+    cambios.dispose();
+  });
+  return router;
+});
