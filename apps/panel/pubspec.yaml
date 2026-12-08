@@ -47,6 +47,7 @@ dependencies:
   http: ^1.6.0
   file_picker: ^13.6.0
   cloud_functions: ^7.1.0
+  google_maps_flutter: ^2.20.1
 
 dev_dependencies:
   flutter_test:

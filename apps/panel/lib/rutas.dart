@@ -15,6 +15,7 @@ import 'features/catalogos/tarifas_page.dart';
 import 'features/catalogos/universidades_page.dart';
 import 'features/hoy/hoy_page.dart';
 import 'features/horarios/horarios_page.dart';
+import 'features/mapa/mapa_page.dart';
 import 'features/nuevo_viaje/nuevo_viaje_page.dart';
 
 /// Rutas que solo ve el administrador.
@@ -59,7 +60,7 @@ final routerProvider = Provider<GoRouter>((ref) {
             Marco(ubicacion: state.matchedLocation, hijo: child),
         routes: [
           _ruta('/hoy', const HoyPage()),
-          _ruta('/mapa', const PaginaPendiente('Mapa')),
+          _ruta('/mapa', const MapaPage()),
           _ruta('/nuevo', const NuevoViajePage()),
           _ruta('/horarios', const HorariosPage()),
           _ruta('/finalizados', const PaginaPendiente('Finalizados')),
