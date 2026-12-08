@@ -91,3 +91,21 @@ final viajesDelDiaProvider = StreamProvider.family<List<Viaje>, String>((
   if (s == null) return Stream.value(const <Viaje>[]);
   return ref.watch(viajesRepoProvider).delDia(fecha, s.filtroUniversidades);
 });
+
+/// Viajes finalizados entre dos instantes (según las universidades de la
+/// sesión).
+final finalizadosProvider =
+    StreamProvider.family<List<Viaje>, ({DateTime desde, DateTime hasta})>((
+      ref,
+      rango,
+    ) {
+      final s = ref.watch(sesionProvider).value;
+      if (s == null) return Stream.value(const <Viaje>[]);
+      return ref
+          .watch(viajesRepoProvider)
+          .finalizados(rango.desde, rango.hasta, s.filtroUniversidades);
+    });
+
+final eventosViajeProvider = StreamProvider.family<List<EventoViaje>, String>(
+  (ref, id) => ref.watch(viajesRepoProvider).eventos(id),
+);

@@ -134,7 +134,8 @@ class ViajesRepo {
         .map((l) => l..sort(_porHora));
   }
 
-  /// Ajuste manual de la línea de cobro de [estudianteId].
+  /// Ajuste manual de la línea de cobro de [estudianteId]. Solo cambiar el
+  /// [valor] la marca `ajustadoManual` (método y pago no alteran el cobro).
   Future<void> ajustarLinea(String id, String estudianteId,
       {int? valor, MetodoPago? metodo, EstadoPago? estadoPago}) {
     final ref = _col.doc(id);
@@ -153,7 +154,7 @@ class ViajesRepo {
         if (valor != null) 'valor': valor,
         if (metodo != null) 'metodo': metodo.name,
         if (estadoPago != null) 'estadoPago': estadoPago.name,
-        'ajustadoManual': true,
+        if (valor != null) 'ajustadoManual': true,
       };
       tx.update(ref, {'lineas': lineas});
     });

@@ -169,4 +169,25 @@ void main() {
     expect(l[1]['estadoPago'], 'pagado');
     expect(l[1]['ajustadoManual'], true);
   });
+
+  test('ajustarLinea sin valor no marca ajustadoManual', () async {
+    await db.collection('viajes').doc('v1').set(docDe(
+        viajeDe(estado: EstadoViaje.finalizado), {
+      'lineas': [
+        {
+          'estudianteId': 's1',
+          'plan': 'porViaje',
+          'valor': 5000,
+          'metodo': 'efectivo',
+          'estadoPago': 'pendiente',
+          'ajustadoManual': false,
+        }
+      ]
+    }));
+    await repo.ajustarLinea('v1', 's1', estadoPago: EstadoPago.pagado);
+    final l = ((await leer('v1'))['lineas'] as List).single;
+    expect(l['estadoPago'], 'pagado');
+    expect(l['valor'], 5000);
+    expect(l['ajustadoManual'], false);
+  });
 }

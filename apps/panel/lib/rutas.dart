@@ -5,7 +5,6 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'comun/marco.dart';
-import 'comun/tabla.dart';
 import 'features/acceso/aviso_conductor_page.dart';
 import 'features/acceso/login_page.dart';
 import 'features/catalogos/conductores_page.dart';
@@ -13,6 +12,7 @@ import 'features/catalogos/despachadores_page.dart';
 import 'features/catalogos/estudiantes_page.dart';
 import 'features/catalogos/tarifas_page.dart';
 import 'features/catalogos/universidades_page.dart';
+import 'features/finalizados/finalizados_page.dart';
 import 'features/hoy/hoy_page.dart';
 import 'features/horarios/horarios_page.dart';
 import 'features/mapa/mapa_page.dart';
@@ -63,7 +63,7 @@ final routerProvider = Provider<GoRouter>((ref) {
           _ruta('/mapa', const MapaPage()),
           _ruta('/nuevo', const NuevoViajePage()),
           _ruta('/horarios', const HorariosPage()),
-          _ruta('/finalizados', const PaginaPendiente('Finalizados')),
+          _ruta('/finalizados', const FinalizadosPage()),
           _ruta('/estudiantes', const EstudiantesPage()),
           _ruta('/conductores', const ConductoresPage()),
           _ruta('/universidades', const UniversidadesPage()),
