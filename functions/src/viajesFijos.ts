@@ -43,51 +43,70 @@ function aExistente(id: string, d: Datos): ViajeExistente {
   };
 }
 
-async function instantaneaEstudiantes(ids: string[]): Promise<Datos[]> {
+type CacheEst = Map<string, Promise<Datos | null>>;
+type CacheCond = Map<string, Promise<string | undefined>>;
+
+async function instantaneaEstudiantes(ids: string[], cache: CacheEst): Promise<Datos[]> {
   const db = getFirestore();
-  const docs = await Promise.all(ids.map((id) => db.doc(`estudiantes/${id}`).get()));
-  return docs
-    .filter((s) => s.exists)
-    .map((s) => {
-      const e = s.data()!;
-      return {
-        id: s.id,
-        nombre: e.nombre ?? "",
-        telefono: e.telefono ?? "",
-        notas: e.notas ?? "",
-        plan: e.plan ?? "porViaje",
-        planHasta: e.planHasta ?? null,
-        metodoPagoHabitual: e.metodoPagoHabitual ?? null,
-      };
-    });
+  const lista = await Promise.all(
+    ids.map((id) => {
+      if (!cache.has(id)) {
+        cache.set(
+          id,
+          db.doc(`estudiantes/${id}`).get().then((s) => {
+            if (!s.exists) return null;
+            const e = s.data()!;
+            return {
+              id: s.id,
+              nombre: e.nombre ?? "",
+              telefono: e.telefono ?? "",
+              notas: e.notas ?? "",
+              plan: e.plan ?? "porViaje",
+              planHasta: e.planHasta ?? null,
+              metodoPagoHabitual: e.metodoPagoHabitual ?? null,
+            };
+          }),
+        );
+      }
+      return cache.get(id)!;
+    }),
+  );
+  return lista.filter((e): e is Datos => e !== null);
 }
 
-async function nombreConductor(id: string | null | undefined): Promise<string | undefined> {
-  if (!id) return undefined;
-  const s = await getFirestore().doc(`conductores/${id}`).get();
-  return s.exists ? (s.data()!.nombre as string | undefined) : undefined;
+function nombreConductor(id: string | null | undefined, cache: CacheCond): Promise<string | undefined> {
+  if (!id) return Promise.resolve(undefined);
+  if (!cache.has(id)) {
+    cache.set(
+      id,
+      getFirestore().doc(`conductores/${id}`).get().then((s) => (s.exists ? (s.data()!.nombre as string | undefined) : undefined)),
+    );
+  }
+  return cache.get(id)!;
 }
 
 /** Aplica el plan en lotes de a lo sumo 400 escrituras. */
 export async function aplicarPlan(plan: Plan): Promise<void> {
   const db = getFirestore();
   const ops: ((b: FirebaseFirestore.WriteBatch) => void)[] = [];
+  const cacheEst: CacheEst = new Map();
+  const cacheCond: CacheCond = new Map();
 
   for (const v of plan.crear) {
     const datos: Datos = {
       ...v,
-      estudiantes: await instantaneaEstudiantes(v.estudianteIds),
+      estudiantes: await instantaneaEstudiantes(v.estudianteIds, cacheEst),
       paradas: [],
     };
-    const nombre = await nombreConductor(v.conductorId);
+    const nombre = await nombreConductor(v.conductorId, cacheCond);
     if (nombre !== undefined) datos.conductorNombre = nombre;
     ops.push((b) => b.set(db.doc(`viajes/${v.id}`), datos));
   }
   for (const a of plan.actualizar) {
     const datos: Datos = { ...a.cambios };
-    if (a.cambios.estudianteIds) datos.estudiantes = await instantaneaEstudiantes(a.cambios.estudianteIds);
+    if (a.cambios.estudianteIds) datos.estudiantes = await instantaneaEstudiantes(a.cambios.estudianteIds, cacheEst);
     if ("conductorId" in a.cambios) {
-      const nombre = await nombreConductor(a.cambios.conductorId);
+      const nombre = await nombreConductor(a.cambios.conductorId, cacheCond);
       datos.conductorNombre = nombre ?? null;
     }
     ops.push((b) => b.update(db.doc(`viajes/${a.id}`), datos));
@@ -123,8 +142,12 @@ export async function replanearTodo(ahora: Date): Promise<Plan> {
 export async function replanearHorario(horarioId: string, datos: Datos | undefined, ahora: Date): Promise<Plan> {
   const db = getFirestore();
   const hoy = fechaBogota(ahora);
-  const vs = await db.collection("viajes").where("horarioId", "==", horarioId).get();
-  const existentes = vs.docs.filter((d) => d.data().fecha >= hoy).map((d) => aExistente(d.id, d.data()));
+  const vs = await db
+    .collection("viajes")
+    .where("horarioId", "==", horarioId)
+    .where("fecha", ">=", hoy)
+    .get();
+  const existentes = vs.docs.map((d) => aExistente(d.id, d.data()));
   const horarios = datos ? [aHorario(horarioId, datos)] : [];
   const plan = planearViajes(horarios, ahora, DIAS, existentes);
   await aplicarPlan(plan);

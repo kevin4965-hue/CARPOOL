@@ -46,7 +46,13 @@ describe("planearViajes", () => {
   it("actualiza solo lo que cambió", () => {
     const p = planearViajes([horario({ horaRecogida: "07:00" })], AHORA, 7, [existente()]);
     const a = p.actualizar.find((x) => x.id === "h1_2026-12-15")!;
-    expect(Object.keys(a.cambios)).toEqual(["programadoPara"]);
+    expect(Object.keys(a.cambios).sort()).toEqual(["avisos", "programadoPara"]);
+    expect(a.cambios.avisos).toEqual({ recordatorio: false, alerta15: false });
+  });
+  it("sin cambio de hora no reinicia avisos", () => {
+    const p = planearViajes([horario({ tarifaTrayecto: 9000 })], AHORA, 7, [existente()]);
+    const a = p.actualizar.find((x) => x.id === "h1_2026-12-15")!;
+    expect(a.cambios).toEqual({ tarifaFija: 9000 });
   });
   it("cambiar conductor ajusta el estado", () => {
     const p = planearViajes([horario({ conductorId: null })], AHORA, 7, [existente()]);

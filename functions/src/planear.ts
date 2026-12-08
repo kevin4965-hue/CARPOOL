@@ -115,7 +115,10 @@ export function planearViajes(
       }
       if (!MODIFICABLES.has(ex.estado) || ex.editadoManual) continue;
       const cambios: Partial<ViajeNuevo> = {};
-      if (ex.programadoPara.getTime() !== programadoPara.getTime()) cambios.programadoPara = programadoPara;
+      if (ex.programadoPara.getTime() !== programadoPara.getTime()) {
+        cambios.programadoPara = programadoPara;
+        cambios.avisos = { recordatorio: false, alerta15: false };
+      }
       if ((ex.conductorId ?? null) !== conductorId || ex.estado !== estado) {
         cambios.conductorId = conductorId;
         cambios.estado = estado;
