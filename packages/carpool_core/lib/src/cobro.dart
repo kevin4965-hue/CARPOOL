@@ -35,7 +35,9 @@ int _ceilDiv(int a, int b) => (a + b - 1) ~/ b;
 
 /// Calcula el cobro de un viaje (reglas de cobro 6.7 del spec).
 ///
-/// Lanza [StateError] si faltan los eventos `enCurso` o `finalizado`.
+/// Los tiempos son segundos enteros truncados (los milisegundos se descartan).
+/// Lanza [StateError] si faltan `enCurso`/`finalizado` o los tiempos son
+/// incoherentes, y [ArgumentError] si falta una tarifa del servicio.
 ResultadoCobro calcularCobro(ViajeParaCobro v) {
   final eventos = [...v.eventos]
     ..sort((a, b) => a.telefonoAt.compareTo(b.telefonoAt));
@@ -54,6 +56,12 @@ ResultadoCobro calcularCobro(ViajeParaCobro v) {
     throw StateError('El viaje no tiene evento finalizado');
   }
   final enElPunto = primero(EstadoViaje.enElPunto);
+  if (finalizado.telefonoAt.isBefore(enCurso.telefonoAt)) {
+    throw StateError('El evento finalizado es anterior al primer enCurso');
+  }
+  if (enElPunto != null && enElPunto.telefonoAt.isAfter(enCurso.telefonoAt)) {
+    throw StateError('El evento enElPunto es posterior al primer enCurso');
+  }
 
   final segEspera = enElPunto == null
       ? 0
@@ -70,12 +78,21 @@ ResultadoCobro calcularCobro(ViajeParaCobro v) {
   var minutosExtra = 0;
   final int totalViaje;
   if (v.servicio == Servicio.nights) {
+    if (v.valorHora == null ||
+        v.valorMinutoExtra == null ||
+        v.minutosPactados == null) {
+      throw ArgumentError(
+          'Nights requiere valorHora, valorMinutoExtra y minutosPactados');
+    }
     final pactados = v.minutosPactados!;
     final base = (v.valorHora! * pactados / 60).round();
     minutosExtra =
         minutosCobrables > pactados ? minutosCobrables - pactados : 0;
     totalViaje = base + minutosExtra * v.valorMinutoExtra!;
   } else {
+    if (v.tarifaFija == null) {
+      throw ArgumentError('${v.servicio.name} requiere tarifaFija');
+    }
     totalViaje = v.tarifaFija!;
   }
 

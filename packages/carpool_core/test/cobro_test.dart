@@ -82,4 +82,43 @@ void main() {
     expect(r.lineas[1].metodo, isNull);
     expect(r.lineas[1].estadoPago, isNull);
   });
+
+  test('finalizado antes de enCurso lanza StateError', () {
+    expect(
+        () => calcularCobro(base([
+              ev(EstadoViaje.enCurso, 60),
+              ev(EstadoViaje.finalizado, 0),
+            ])),
+        throwsStateError);
+  });
+  test('enElPunto después de enCurso lanza StateError', () {
+    expect(
+        () => calcularCobro(base([
+              ev(EstadoViaje.enCurso, 0),
+              ev(EstadoViaje.enElPunto, 30),
+              ev(EstadoViaje.finalizado, 60),
+            ])),
+        throwsStateError);
+  });
+  test('falta tarifa lanza ArgumentError', () {
+    final eventos = [
+      ev(EstadoViaje.enCurso, 0),
+      ev(EstadoViaje.finalizado, 60),
+    ];
+    expect(
+        () => calcularCobro(ViajeParaCobro(
+            servicio: Servicio.airports,
+            fecha: '2026-12-14',
+            eventos: eventos,
+            estudiantes: const [])),
+        throwsArgumentError);
+    expect(
+        () => calcularCobro(ViajeParaCobro(
+            servicio: Servicio.nights,
+            fecha: '2026-12-14',
+            valorHora: 60000,
+            eventos: eventos,
+            estudiantes: const [])),
+        throwsArgumentError);
+  });
 }

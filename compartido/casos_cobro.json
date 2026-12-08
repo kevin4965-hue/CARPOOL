@@ -721,5 +721,47 @@
       ],
       "revisar": false
     }
+  },
+  {
+    "nombre": "milisegundos_se_truncan",
+    "entrada": {
+      "servicio": "nights",
+      "fecha": "2026-12-14",
+      "valorHora": 60000,
+      "valorMinutoExtra": 1000,
+      "minutosPactados": 120,
+      "eventos": [
+        {
+          "estado": "enCurso",
+          "telefonoAt": "2026-12-14T22:00:00.000Z",
+          "servidorAt": "2026-12-14T22:02:00.900Z"
+        },
+        {
+          "estado": "finalizado",
+          "telefonoAt": "2026-12-15T00:00:00.900Z",
+          "servidorAt": "2026-12-15T00:00:00.900Z"
+        }
+      ],
+      "estudiantes": [
+        {
+          "id": "e1",
+          "plan": "porViaje"
+        }
+      ]
+    },
+    "esperado": {
+      "minutosServicio": 120,
+      "minutosEsperaExcedente": 0,
+      "minutosCobrables": 120,
+      "minutosExtra": 0,
+      "totalViaje": 120000,
+      "lineas": [
+        {
+          "estudianteId": "e1",
+          "valor": 120000
+        }
+      ],
+      "revisar": false
+    }
   }
 ]
