@@ -66,7 +66,8 @@ class ServicioUbicacion {
 
   void _alPosicion(String uid, Posicion p) {
     // Una publicación a la vez: si la anterior no termina, se descarta esta.
-    if (_publicando != null) return;
+    // Tras `detener` no se emite ninguna publicación nueva.
+    if (!activo || _publicando != null) return;
     final ahora = _ahora();
     if (!debeEnviarUbicacion(
       ultimoEnvio: _ultimoEnvio,
@@ -96,8 +97,11 @@ class ServicioUbicacion {
     }();
   }
 
-  /// Deja de escuchar y espera la publicación en vuelo, para que no llegue
-  /// después de borrar `ubicaciones/{uid}`.
+  /// Deja de escuchar y de emitir publicaciones nuevas. NO espera la
+  /// publicación en vuelo: sin red Firestore no confirma hasta recuperar la
+  /// conexión y bloquearía la salida de turno. Firestore aplica en orden las
+  /// escrituras de un mismo cliente, así que un `borrar` posterior queda
+  /// después de ella.
   Future<void> detener() async {
     final p = _posiciones;
     final v = _viajesSub;
@@ -105,7 +109,6 @@ class ServicioUbicacion {
     _viajesSub = null;
     unawaited(p?.cancel() ?? Future<void>.value());
     unawaited(v?.cancel() ?? Future<void>.value());
-    await _publicando;
   }
 }
 

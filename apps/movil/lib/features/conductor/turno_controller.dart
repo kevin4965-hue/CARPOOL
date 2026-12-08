@@ -24,6 +24,7 @@ class TurnoController {
     required ConductoresRepo conductores,
     required UbicacionesRepo ubicaciones,
     required ServicioUbicacion servicio,
+    this.esperaAck = const Duration(seconds: 3),
   }) : _permisos = permisos,
        _conductores = conductores,
        _ubicaciones = ubicaciones,
@@ -35,6 +36,13 @@ class TurnoController {
   final UbicacionesRepo _ubicaciones;
   final ServicioUbicacion _servicio;
 
+  /// Tiempo máximo que se espera la confirmación del servidor de una
+  /// escritura. Sin red Firestore la aplica en local y la sincroniza luego.
+  final Duration esperaAck;
+
+  Future<void> _acotar(Future<Object?> escritura) =>
+      escritura.then<void>((_) {}).timeout(esperaAck, onTimeout: () {});
+
   Future<void> abrirAjustes() => _permisos.abrirAjustes();
 
   Future<ResultadoTurno> entrar() async {
@@ -45,7 +53,7 @@ class TurnoController {
     } catch (_) {
       // Opcional: el turno sigue sin la exención.
     }
-    await _conductores.ponerEnTurno(uid, true);
+    await _acotar(_conductores.ponerEnTurno(uid, true));
     _servicio.iniciar(uid);
     return nivel == NivelPermiso.mientrasSeUsa && _permisos.exigeSiempre
         ? ResultadoTurno.soloMientrasSeUsa
@@ -62,8 +70,14 @@ class TurnoController {
 
   Future<void> salir() async {
     await _servicio.detener();
-    await _conductores.ponerEnTurno(uid, false);
-    await _ubicaciones.borrar(uid);
+    // Se emiten las dos escrituras (en este orden) y se espera la
+    // confirmación una sola vez, acotada.
+    await _acotar(
+      Future.wait([
+        _conductores.ponerEnTurno(uid, false),
+        _ubicaciones.borrar(uid),
+      ]),
+    );
   }
 }
 

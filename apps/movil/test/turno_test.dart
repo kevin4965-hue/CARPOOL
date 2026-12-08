@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:carpool_core/carpool_core.dart';
 import 'package:carpool_data/carpool_data.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -106,6 +108,56 @@ void main() {
         isFalse,
       );
       expect(e.fuente.control.hasListener, isFalse);
+    },
+  );
+
+  test(
+    'sin red: salir() termina aunque una publicación nunca se confirme',
+    () async {
+      final e = Entorno(sesionDe(Rol.conductor));
+      await e.sembrarConductor();
+      final eventos = <String>[];
+      final ubic = _UbicacionesSinRed(e.db, eventos, e.fuente);
+      final c = TurnoController(
+        uid: e.sesionActual.uid,
+        permisos: e.permisos,
+        conductores: ConductoresRepo(e.db),
+        ubicaciones: ubic,
+        servicio: ServicioUbicacion(
+          fuente: e.fuente,
+          ubicaciones: ubic,
+          viajes: ViajesRepo(e.db, e.auth),
+        ),
+        esperaAck: const Duration(milliseconds: 50),
+      );
+      await c.entrar();
+      await pausa();
+      e.fuente.control.add(
+        Posicion(
+          lat: 4.6,
+          lng: -74.0,
+          velocidadMs: 8,
+          at: DateTime.now().toUtc(),
+        ),
+      );
+      await pausa();
+      expect(eventos, ['publicar']); // en vuelo y sin confirmar
+
+      await c.salir().timeout(const Duration(seconds: 2));
+
+      // borrar se emitió después de cancelar la suscripción y de publicar.
+      expect(eventos, ['publicar', 'sinOyentes', 'borrar']);
+      // Ninguna posición posterior genera publicaciones nuevas.
+      e.fuente.control.add(
+        Posicion(
+          lat: 4.6,
+          lng: -74.0,
+          velocidadMs: 8,
+          at: DateTime.now().toUtc(),
+        ),
+      );
+      await pausa();
+      expect(eventos, ['publicar', 'sinOyentes', 'borrar']);
     },
   );
 
@@ -227,4 +279,24 @@ void main() {
     expect(find.text('Entrar en turno'), findsOneWidget);
     expect(await enTurnoEnDb(e), isFalse);
   });
+}
+
+/// `publicar` y `borrar` nunca se confirman (sin red).
+class _UbicacionesSinRed extends UbicacionesRepo {
+  _UbicacionesSinRed(super.db, this.eventos, this.fuente);
+  final List<String> eventos;
+  final FuenteFalsa fuente;
+
+  @override
+  Future<void> publicar(Ubicacion u, {String? viajeId}) {
+    eventos.add('publicar');
+    return Completer<void>().future;
+  }
+
+  @override
+  Future<void> borrar(String uid) {
+    if (!fuente.control.hasListener) eventos.add('sinOyentes');
+    eventos.add('borrar');
+    return Completer<void>().future;
+  }
 }
