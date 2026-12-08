@@ -3,9 +3,12 @@ import 'package:carpool_core/carpool_core.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
 
+/// Único punto de conversión `DateTime` -> `Timestamp`.
+Timestamp aTimestamp(DateTime d) => Timestamp.fromDate(d);
+
 /// Convierte recursivamente `DateTime` a `Timestamp` (para escribir).
 Object? aFirestore(Object? v) {
-  if (v is DateTime) return Timestamp.fromDate(v);
+  if (v is DateTime) return aTimestamp(v);
   if (v is Map) return {for (final e in v.entries) e.key: aFirestore(e.value)};
   if (v is List) return [for (final e in v) aFirestore(e)];
   return v;

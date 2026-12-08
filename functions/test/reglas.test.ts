@@ -191,6 +191,51 @@ describe("aislamiento por universidad (despachador)", () => {
     await assertFails(getDocs(collection(db, "ubicaciones")));
   });
 
+  it("consultas exactas de carpool_data para el despachador (delDia, finalizados, catálogos)", async () => {
+    const db = como(DESP1);
+    const desde = Timestamp.fromDate(new Date("2026-12-01T00:00:00Z"));
+    const hasta = Timestamp.fromDate(new Date("2026-12-31T00:00:00Z"));
+    // ViajesRepo.delDia
+    await assertSucceeds(
+      getDocs(query(collection(db, "viajes"), where("fecha", "==", "2026-12-09"), where("universidadId", "in", [U1]))),
+    );
+    // ViajesRepo.finalizados
+    await assertSucceeds(
+      getDocs(
+        query(
+          collection(db, "viajes"),
+          where("estado", "==", "finalizado"),
+          where("programadoPara", ">=", desde),
+          where("programadoPara", "<=", hasta),
+          where("universidadId", "in", [U1]),
+        ),
+      ),
+    );
+    // EstudiantesRepo.lista / HorariosRepo.lista
+    await assertSucceeds(getDocs(query(collection(db, "estudiantes"), where("universidadId", "in", [U1]))));
+    await assertSucceeds(getDocs(query(collection(db, "horarios"), where("universidadId", "in", [U1]))));
+    // ConductoresRepo.lista / UbicacionesRepo.enVivo
+    await assertSucceeds(
+      getDocs(query(collection(db, "conductores"), where("universidades", "array-contains-any", [U1]))),
+    );
+    await assertSucceeds(
+      getDocs(query(collection(db, "ubicaciones"), where("universidades", "array-contains-any", [U1]))),
+    );
+  });
+
+  it("ViajesRepo.delConductor: el conductor lista sus viajes por conductorId y programadoPara", async () => {
+    const db = como(COND_A);
+    await assertSucceeds(
+      getDocs(
+        query(
+          collection(db, "viajes"),
+          where("conductorId", "==", COND_A),
+          where("programadoPara", ">=", Timestamp.fromDate(new Date("2026-12-01T00:00:00Z"))),
+        ),
+      ),
+    );
+  });
+
   it("el despachador solo asigna conductores que operan en la universidad del viaje", async () => {
     const vid = await sembrarViaje("asignar", U1, COND_A, "pendiente");
     const db = como(DESP1);

@@ -27,7 +27,7 @@ class ViajesRepo {
     final q = _col
         .where('conductorId', isEqualTo: uid)
         .where('programadoPara',
-            isGreaterThanOrEqualTo: Timestamp.fromDate(desde));
+            isGreaterThanOrEqualTo: aTimestamp(desde));
     return listaSegura(q, (m, id) => Viaje.fromMap(m, id: id))
         .map((l) => l..sort(_porHora));
   }
@@ -105,7 +105,7 @@ class ViajesRepo {
     });
     lote.set(ref.collection('eventos').doc(), {
       'estado': nuevo.name,
-      'telefonoAt': Timestamp.fromDate(telefonoAt),
+      'telefonoAt': aTimestamp(telefonoAt),
       'servidorAt': FieldValue.serverTimestamp(),
       'autorUid': _auth.currentUser!.uid,
     });
@@ -126,9 +126,9 @@ class ViajesRepo {
         _col
             .where('estado', isEqualTo: EstadoViaje.finalizado.name)
             .where('programadoPara',
-                isGreaterThanOrEqualTo: Timestamp.fromDate(desde))
+                isGreaterThanOrEqualTo: aTimestamp(desde))
             .where('programadoPara',
-                isLessThanOrEqualTo: Timestamp.fromDate(hasta)),
+                isLessThanOrEqualTo: aTimestamp(hasta)),
         unis);
     return listaSegura(q, (m, id) => Viaje.fromMap(m, id: id))
         .map((l) => l..sort(_porHora));
