@@ -16,6 +16,8 @@
 - Nombre provisional en el código: `transporte_u`. Id de app provisional `co.transporteu.movil` (Android `applicationId` e iOS bundle id). **Antes de la primera publicación en tiendas, el dueño confirma el id**, porque después no se puede cambiar.
 - Un solo proyecto de Firebase de producción. Desarrollo y pruebas contra el Emulator Suite. Región de Functions `us-east1`; ubicación de Firestore `us-east1`.
 - Una sola organización: todo documento de negocio lleva `orgId` (valor fijo `principal`) y `universidadId`.
+- Servicios, con estos nombres guardados: `estudiantes` (Carpool Estudiantes, horarios fijos), `nights` (Carpool Nights, por hora) y `airports` (Carpool Airports, tarifa fija por viaje). Tarifas iniciales por universidad, editables por el admin: Nights `valorHora 60000`, `valorMinutoExtra 1000`; Airports `semana 70000`, `finDeSemanaYFestivo 80000`; Estudiantes `trayectoPorDefecto` (lo define el dueño). Cada viaje copia los valores al crearse; cambiar una tarifa no toca viajes existentes.
+- Planes: `semestral`, `mensualidad`, `porViaje`, con `planHasta`. Métodos de pago: `efectivo`, `nequi`, `daviplata`, `transferencia`, `tarjeta`, `mensualidad`, `semestral`.
 - Estados de viaje, con estos nombres exactos guardados en Firestore: `pendiente`, `asignado`, `enCamino`, `enElPunto`, `enCurso`, `enEspera`, `finalizado`, `cancelado`.
 - Cada cambio de estado guarda `telefonoAt` (hora del teléfono) y `servidorAt` (hora del servidor). El cobro usa `telefonoAt`; si `|telefonoAt − servidorAt| > 120 s` en algún evento, el viaje queda `revisar: true`.
 - Ubicación en turno: cada **15 s** en movimiento y cada **60 s** detenido; fuera de turno no se envía nada y se borra `ubicaciones/{uid}`. «Sin señal» si la última posición tiene **más de 3 minutos**.
@@ -70,12 +72,12 @@ CARPOOL/
 | Colección | Id | Campos clave |
 |---|---|---|
 | `usuarios` | uid | `rol` (`admin`/`despachador`/`conductor`), `nombre`, `universidades: string[]`, `activo`, `tokens: string[]`, `aceptoPrivacidadEn` |
-| `universidades` | auto | `nombre`, `ciudad`, `dominioCorreo`, `campus {lat,lng}`, `tarifa {valorHora, valorMinutoExtra}` |
-| `estudiantes` | auto | `universidadId`, `nombre`, `telefono`, `direcciones: Lugar[] (con etiqueta)`, `notas`, `plan` (`mensualidad`/`porViaje`), `metodoPagoHabitual`, `autorizoDatosEn`, `activo` |
+| `universidades` | auto | `nombre`, `ciudad`, `dominioCorreo`, `campus {lat,lng}`, `tarifas {nights {valorHora, valorMinutoExtra}, airports {semana, finDeSemanaYFestivo}, estudiantes {trayectoPorDefecto}}` |
+| `estudiantes` | auto | `universidadId`, `nombre`, `telefono`, `direcciones: Lugar[] (con etiqueta)`, `notas`, `plan` (`semestral`/`mensualidad`/`porViaje`), `planHasta?` `"yyyy-MM-dd"`, `metodoPagoHabitual`, `autorizoDatosEn`, `activo` |
 | `conductores` | uid | `nombre`, `telefono`, `fotoUrl`, `vehiculo {placa, marca, modelo, color, cupos}`, `universidades: string[]`, `enTurno`, `activo` |
 | `ubicaciones` | uid del conductor | `lat`, `lng`, `velocidad`, `at` (hora del servidor), `universidades: string[]` |
 | `horarios` | auto | `universidadId`, `estudianteIds`, `dias: int[]` (1 = lunes … 7 = domingo), `horaRecogida` `"HH:mm"`, `origen`, `destino`, `conductorId?`, `desde`/`hasta` `"yyyy-MM-dd"`, `tarifaTrayecto`, `pausado` |
-| `viajes` | `{horarioId}_{yyyy-MM-dd}` si es fijo; auto si es a pedido | `universidadId`, `tipo` (`fijo`/`aPedido`), `horarioId?`, `fecha` (Bogotá), `programadoPara` (Timestamp), `estudiantes: [{id, nombre, telefono, notas, plan, metodoPagoHabitual}]`, `origen`, `paradas: Lugar[]`, `destino`, `conductorId?`, `conductorNombre?`, `estado`, `tarifa {valorHora, valorMinutoExtra, minutosPactados}` o `tarifaTrayecto`, `editadoManual`, `avisos {recordatorio, alerta15}`, `cobro?`, `lineas?: [{estudianteId, plan, valor, metodo, estadoPago, ajustadoManual}]`, `revisar` |
+| `viajes` | `{horarioId}_{yyyy-MM-dd}` si es fijo; auto si es a pedido | `universidadId`, `servicio` (`estudiantes`/`nights`/`airports`), `tipo` (`fijo`/`aPedido`), `horarioId?`, `fecha` (Bogotá), `programadoPara` (Timestamp), `estudiantes: [{id, nombre, telefono, notas, plan, planHasta, metodoPagoHabitual}]`, `origen`, `paradas: Lugar[]`, `destino`, `conductorId?`, `conductorNombre?`, `estado`, `tarifa {valorHora, valorMinutoExtra, minutosPactados}` (nights) o `tarifaFija` (airports y estudiantes), `editadoManual`, `avisos {recordatorio, alerta15}`, `cobro?`, `lineas?: [{estudianteId, plan, valor, metodo, estadoPago, ajustadoManual}]`, `revisar` |
 | `viajes/{id}/eventos` | auto | `estado`, `telefonoAt`, `servidorAt`, `autorUid` |
 | `viajes/{id}/recorrido` | auto | `lat`, `lng`, `at`, `expiraEn` (TTL, +90 días) |
 
@@ -86,9 +88,9 @@ CARPOOL/
 - `segEspera` = de `enElPunto` (primer evento) a `enCurso` (primer evento); 0 si falta `enElPunto`.
 - `segServicio` = del primer `enCurso` a `finalizado`, **incluidas** las esperas `enEspera`.
 - `minutosServicio = ceil(segServicio / 60)`; `minutosEsperaExcedente = ceil(max(0, segEspera − 300) / 60)`; `minutosCobrables` = la suma.
-- A pedido: `base = round(valorHora × minutosPactados / 60)`; `minutosExtra = max(0, minutosCobrables − minutosPactados)`; `totalViaje = base + minutosExtra × valorMinutoExtra`. Las horas pactadas pueden ser fraccionarias (pasos de 30 min) y se guardan en minutos.
-- Fijo: `totalViaje = tarifaTrayecto`; los tiempos se calculan igual.
-- Líneas: **la mensualidad solo cubre viajes de horario fijo** (decisión del plan; en un servicio a pedido paga todo estudiante). Quien queda cubierto tiene `valor 0`, `metodo mensualidad`, `estadoPago pagado`. El `totalViaje` se reparte en partes iguales entre quienes pagan: `floor(total / n)` y el sobrante, de a 1 peso, a los primeros en el orden de `estudiantes`. Si nadie paga, todas las líneas valen 0.
+- Nights: `base = round(valorHora × minutosPactados / 60)`; `minutosExtra = max(0, minutosCobrables − minutosPactados)`; `totalViaje = base + minutosExtra × valorMinutoExtra`. Las horas pactadas pueden ser fraccionarias (pasos de 30 min) y se guardan en minutos.
+- Airports y Estudiantes: `totalViaje = tarifaFija`; los tiempos se calculan igual. En Airports, `tarifaFija` se propone al crear el viaje con `tarifaAirports` (sábado, domingo o festivo → `finDeSemanaYFestivo`; si no, `semana`) y el despachador la puede cambiar. En Estudiantes, sale de `tarifaTrayecto` del horario.
+- Líneas: un estudiante queda cubierto si su plan es `semestral` o `mensualidad`, el servicio es `estudiantes` y `fecha <= planHasta` (decisión del plan: los planes no cubren Nights ni Airports, y un plan vencido paga). Quien queda cubierto tiene `valor 0`, `metodo` igual a su plan, `estadoPago pagado`. El `totalViaje` se reparte en partes iguales entre quienes pagan: `floor(total / n)` y el sobrante, de a 1 peso, a los primeros en el orden de `estudiantes`. Si nadie paga, todas las líneas valen 0.
 - `revisar = true` si algún evento tiene `|telefonoAt − servidorAt| > 120 s`.
 
 ---
@@ -120,8 +122,8 @@ CARPOOL/
 
 **Interfaces:**
 - Produces:
-  - `enum EstadoViaje { pendiente, asignado, enCamino, enElPunto, enCurso, enEspera, finalizado, cancelado }`; `enum TipoViaje { fijo, aPedido }`; `enum Plan { mensualidad, porViaje }`; `enum MetodoPago { nequi, transferencia, tarjeta, mensualidad }`; `enum EstadoPago { pendiente, pagado }`; `enum Rol { admin, despachador, conductor }`; `enum EstadoConductor { fueraDeTurno, disponible, asignado, enViaje }`. Se guardan con `.name`.
-  - Clases inmutables con `fromMap(Map<String,dynamic>)`/`toMap()` (fechas como `DateTime` UTC; la conversión a `Timestamp` la hace `carpool_data`): `Lugar`, `Universidad`, `Tarifa`, `Estudiante`, `Conductor`, `Vehiculo`, `Horario`, `EstudianteEnViaje`, `Viaje`, `EventoViaje {EstadoViaje estado; DateTime telefonoAt; DateTime? servidorAt}`, `LineaCobro`, `ResultadoCobro`, `Ubicacion`.
+  - `enum EstadoViaje { pendiente, asignado, enCamino, enElPunto, enCurso, enEspera, finalizado, cancelado }`; `enum Servicio { estudiantes, nights, airports }`; `enum TipoViaje { fijo, aPedido }`; `enum Plan { semestral, mensualidad, porViaje }`; `enum MetodoPago { efectivo, nequi, daviplata, transferencia, tarjeta, mensualidad, semestral }`; `enum EstadoPago { pendiente, pagado }`; `enum Rol { admin, despachador, conductor }`; `enum EstadoConductor { fueraDeTurno, disponible, asignado, enViaje }`. Se guardan con `.name`.
+  - Clases inmutables con `fromMap(Map<String,dynamic>)`/`toMap()` (fechas como `DateTime` UTC; la conversión a `Timestamp` la hace `carpool_data`): `Lugar`, `Universidad`, `Tarifas {TarifaNights nights; TarifaAirports airports; TarifaEstudiantes estudiantes}`, `TarifaNights {int valorHora; int valorMinutoExtra}`, `TarifaAirports {int semana; int finDeSemanaYFestivo}`, `TarifaEstudiantes {int trayectoPorDefecto}`, `Tarifas.iniciales` (60000/1000, 70000/80000, 0), `Estudiante`, `Conductor`, `Vehiculo`, `Horario`, `EstudianteEnViaje`, `Viaje`, `EventoViaje {EstadoViaje estado; DateTime telefonoAt; DateTime? servidorAt}`, `LineaCobro`, `ResultadoCobro`, `Ubicacion`.
   - `List<EstadoViaje> accionesConductor(EstadoViaje actual)` — `asignado→[enCamino]`, `enCamino→[enElPunto]`, `enElPunto→[enCurso]`, `enCurso→[enEspera, finalizado]`, `enEspera→[enCurso, finalizado]`, resto `[]`.
   - `bool puedeCancelar(EstadoViaje e)` — verdadero para `pendiente`, `asignado`, `enCamino`, `enElPunto`.
   - `EstadoConductor estadoConductor({required bool enTurno, required List<Viaje> viajesDeHoy})`.
@@ -174,25 +176,27 @@ test('Viaje ida y vuelta por toMap/fromMap conserva todos los campos', () { /* v
 **Interfaces:**
 - Consumes: `EventoViaje`, `EstudianteEnViaje`, `TipoViaje`, `Plan` (Task 1).
 - Produces:
-  - `class ViajeParaCobro {TipoViaje tipo; int? valorHora; int? valorMinutoExtra; int? minutosPactados; int? tarifaTrayecto; List<EventoViaje> eventos; List<EstudianteEnViaje> estudiantes;}`
+  - `class ViajeParaCobro {Servicio servicio; String fecha; int? valorHora; int? valorMinutoExtra; int? minutosPactados; int? tarifaFija; List<EventoViaje> eventos; List<EstudianteEnViaje> estudiantes;}` (`valorHora`/`valorMinutoExtra`/`minutosPactados` para `nights`; `tarifaFija` para `airports` y `estudiantes`).
   - `ResultadoCobro calcularCobro(ViajeParaCobro v)` con `segundosServicio, minutosServicio, minutosEsperaExcedente, minutosCobrables, minutosExtra, totalViaje, List<LineaCobro> lineas (estudianteId, plan, valor), bool revisar`. Lanza `StateError` si no hay evento `finalizado` o `enCurso`.
-  - Formato de `casos_cobro.json`: lista de `{nombre, entrada: {tipo, valorHora?, valorMinutoExtra?, minutosPactados?, tarifaTrayecto?, eventos: [{estado, telefonoAt, servidorAt}], estudiantes: [{id, plan}]}, esperado: {minutosServicio, minutosEsperaExcedente, minutosCobrables, minutosExtra, totalViaje, lineas: [{estudianteId, valor}], revisar}}`, fechas ISO‑8601 UTC.
+  - Formato de `casos_cobro.json`: lista de `{nombre, entrada: {servicio, fecha, valorHora?, valorMinutoExtra?, minutosPactados?, tarifaFija?, eventos: [{estado, telefonoAt, servidorAt}], estudiantes: [{id, plan, planHasta?}]}, esperado: {minutosServicio, minutosEsperaExcedente, minutosCobrables, minutosExtra, totalViaje, lineas: [{estudianteId, valor}], revisar}}`, fechas ISO‑8601 UTC.
 
-- [ ] **Step 1: Escribir `compartido/casos_cobro.json`** con estos casos (valorHora 30000, valorMinutoExtra 600 salvo que se diga otra cosa):
+- [ ] **Step 1: Escribir `compartido/casos_cobro.json`** con estos casos (Nights con valorHora 60000 y valorMinutoExtra 1000 salvo que se diga otra cosa; `fecha` 2026-12-14 y `planHasta` 2027-06-30 salvo que se diga otra cosa):
 
 | nombre | entrada | esperado |
 |---|---|---|
-| `minimo_pactado` | a pedido, 120 min pactados, espera 3 min, servicio 1 h 50 min | servicio 110, cobrables 110, extra 0, total 60000 |
-| `minuto_empezado` | 120 pactados, espera 4 min, servicio 7400 s | servicio 124, extra 4, total 62400 |
-| `espera_con_cortesia` | 120 pactados, espera 430 s, servicio 7200 s | excedente 3, cobrables 123, extra 3, total 61800 |
-| `espera_justo_5` | 120 pactados, espera 300 s, servicio 7200 s | excedente 0, total 60000 |
-| `hora_y_media` | 90 pactados, servicio 95 min | base 45000, extra 5, total 48000 |
-| `paradas_cuentan` | 120 pactados; `enCurso` 0:00, `enEspera` 0:40, `enCurso` 1:10, `finalizado` 2:10 | servicio 130, extra 10, total 66000 |
-| `fijo_sin_mensualidad` | fijo, tarifaTrayecto 12000, 1 estudiante `porViaje` | total 12000, línea 12000 |
-| `fijo_mixto` | fijo, 12000, estudiantes A `mensualidad`, B `porViaje` | líneas A 0, B 12000 |
-| `fijo_todos_mensualidad` | fijo, 12000, A y B `mensualidad` | líneas 0 y 0 |
-| `reparto_con_sobrante` | a pedido 60 pactados, valorHora 50000, servicio 60 min, 3 estudiantes `porViaje` | total 50000, líneas 16667, 16667, 16666 |
-| `mensualidad_no_cubre_a_pedido` | a pedido 120 pactados, servicio 120 min, A `mensualidad`, B `porViaje` | líneas 30000 y 30000 |
+| `minimo_pactado` | nights, 120 min pactados, espera 3 min, servicio 1 h 50 min | servicio 110, cobrables 110, extra 0, total 120000 |
+| `minuto_empezado` | nights, 120 pactados, espera 4 min, servicio 7400 s | servicio 124, extra 4, total 124000 |
+| `espera_con_cortesia` | nights, 120 pactados, espera 430 s, servicio 7200 s | excedente 3, cobrables 123, extra 3, total 123000 |
+| `espera_justo_5` | nights, 120 pactados, espera 300 s, servicio 7200 s | excedente 0, total 120000 |
+| `hora_y_media` | nights, 90 pactados, servicio 95 min | base 90000, extra 5, total 95000 |
+| `paradas_cuentan` | nights, 120 pactados; `enCurso` 0:00, `enEspera` 0:40, `enCurso` 1:10, `finalizado` 2:10 | servicio 130, extra 10, total 130000 |
+| `reparto_con_sobrante` | nights, 60 pactados, valorHora 50000, servicio 60 min, 3 estudiantes `porViaje` | total 50000, líneas 16667, 16667, 16666 |
+| `plan_no_cubre_nights` | nights, 120 pactados, servicio 120 min, A `semestral`, B `porViaje` | líneas 60000 y 60000 |
+| `airports_compartido` | airports, tarifaFija 80000, servicio 50 min, A `semestral`, B `porViaje` | total 80000, líneas 40000 y 40000 |
+| `estudiantes_sin_plan` | estudiantes, tarifaFija 12000, 1 estudiante `porViaje` | total 12000, línea 12000 |
+| `estudiantes_mixto` | estudiantes, 12000, A `semestral`, B `porViaje` | líneas A 0, B 12000 |
+| `estudiantes_todos_con_plan` | estudiantes, 12000, A `mensualidad`, B `semestral` | líneas 0 y 0 |
+| `plan_vencido_paga` | estudiantes, 12000, A `semestral` con `planHasta` 2026-12-13, B `semestral` vigente | líneas A 12000, B 0 |
 | `revisar_121s` | caso `minimo_pactado` con un evento cuyo `servidorAt` va 121 s después de `telefonoAt` | `revisar: true` |
 | `no_revisar_120s` | mismo, con 120 s | `revisar: false` |
 
@@ -215,7 +219,7 @@ test('sin finalizado lanza StateError', () => expect(() => calcularCobro(sinFina
 
 - [ ] **Step 3: Correr** `dart test packages/carpool_core/test/cobro_test.dart` → Expected: FAIL.
 - [ ] **Step 4: Implementar `calcularCobro`** siguiendo «Reglas de cobro» de este plan.
-- [ ] **Step 5: Correr** → Expected: PASS (13 casos + error).
+- [ ] **Step 5: Correr** → Expected: PASS (15 casos + error).
 - [ ] **Step 6: Commit** `feat(core): cálculo del cobro con casos compartidos`.
 
 ### Task 3: Festivos de Colombia (`carpool_core`)
@@ -225,7 +229,7 @@ test('sin finalizado lanza StateError', () => expect(() => calcularCobro(sinFina
 - Test: `packages/carpool_core/test/festivos_test.dart`
 
 **Interfaces:**
-- Produces: `List<Festivo> festivosColombia(int anio)` con `Festivo {String fecha /*yyyy-MM-dd*/; String nombre}`, ordenada; `bool esFestivo(String fecha)`.
+- Produces: `List<Festivo> festivosColombia(int anio)` con `Festivo {String fecha /*yyyy-MM-dd*/; String nombre}`, ordenada; `bool esFestivo(String fecha)`; `int tarifaAirports(TarifaAirports t, String fecha)`: `finDeSemanaYFestivo` si la fecha es sábado, domingo o festivo; si no, `semana`.
 
 - [ ] **Step 1: Prueba que falla** — 2026 debe dar exactamente estas 18 fechas:
 
@@ -236,12 +240,17 @@ expect(festivosColombia(2026).map((f) => f.fecha), [
   '2026-08-17','2026-10-12','2026-11-02','2026-11-16','2026-12-08','2026-12-25']);
 expect(esFestivo('2026-04-03'), isTrue);
 expect(esFestivo('2026-04-06'), isFalse);
+const t = TarifaAirports(semana: 70000, finDeSemanaYFestivo: 80000);
+expect(tarifaAirports(t, '2026-12-14'), 70000); // lunes
+expect(tarifaAirports(t, '2026-12-12'), 80000); // sábado
+expect(tarifaAirports(t, '2026-12-13'), 80000); // domingo
+expect(tarifaAirports(t, '2026-12-08'), 80000); // martes festivo
 ```
 
 - [ ] **Step 2: Correr** → FAIL.
 - [ ] **Step 3: Implementar** (Ley 51 de 1983): fijos 1 ene, 1 may, 20 jul, 7 ago, 8 dic, 25 dic; trasladados al lunes siguiente si no caen en lunes: 6 ene, 19 mar, 29 jun, 15 ago, 12 oct, 1 nov, 11 nov; según Pascua (algoritmo gregoriano anónimo): Jueves Santo P−3, Viernes Santo P−2, Ascensión P+43, Corpus Christi P+64, Sagrado Corazón P+71.
 - [ ] **Step 4: Correr** → PASS.
-- [ ] **Step 5: Commit** `feat(core): festivos de Colombia`.
+- [ ] **Step 5: Commit** `feat(core): festivos de Colombia y tarifa de Airports`.
 
 ## Hito B · Servidor (Functions y reglas)
 
@@ -255,14 +264,14 @@ expect(esFestivo('2026-04-06'), isFalse);
 - Consumes: `compartido/casos_cobro.json` (Task 2), esquema de `viajes` y `viajes/{id}/eventos`.
 - Produces:
   - `calcularCobro(v: ViajeParaCobro): ResultadoCobro` (mismos nombres de campo que Dart).
-  - Trigger `alFinalizarViaje` (`onDocumentUpdated('viajes/{id}')`): cuando `estado` pasa a `finalizado` y el viaje no tiene `cobro`, lee los eventos ordenados por `telefonoAt` y escribe `cobro`, `lineas` (`metodo` = `metodoPagoHabitual` del estudiante, o `mensualidad` si vale 0 por mensualidad; `estadoPago` `pagado` si vale 0, si no `pendiente`; `ajustadoManual: false`) y `revisar`.
+  - Trigger `alFinalizarViaje` (`onDocumentUpdated('viajes/{id}')`): cuando `estado` pasa a `finalizado` y el viaje no tiene `cobro`, lee los eventos ordenados por `telefonoAt` y escribe `cobro`, `lineas` (`metodo` = `metodoPagoHabitual` del estudiante, o su plan (`semestral`/`mensualidad`) si el plan lo cubre; `estadoPago` `pagado` si vale 0, si no `pendiente`; `ajustadoManual: false`) y `revisar`.
 
 - [ ] **Step 1: Prueba unitaria** que recorre `casos_cobro.json` igual que en Dart (vitest, `describe.each`).
 - [ ] **Step 2: Prueba del trigger** con el emulador: crear viaje y eventos, pasar a `finalizado`, esperar y leer el documento.
 
 ```ts
-expect(viaje.cobro.totalViaje).toBe(62400);
-expect(viaje.lineas).toEqual([{ estudianteId: 'e1', plan: 'porViaje', valor: 62400, metodo: 'nequi', estadoPago: 'pendiente', ajustadoManual: false }]);
+expect(viaje.cobro.totalViaje).toBe(124000); // caso minuto_empezado
+expect(viaje.lineas).toEqual([{ estudianteId: 'e1', plan: 'porViaje', valor: 124000, metodo: 'efectivo', estadoPago: 'pendiente', ajustadoManual: false }]);
 // segunda actualización del viaje ya finalizado no recalcula
 ```
 
@@ -305,7 +314,7 @@ expect(viaje.lineas).toEqual([{ estudianteId: 'e1', plan: 'porViaje', valor: 624
   - Trigger `alCambiarHorario` (`onDocumentWritten('horarios/{id}')`): replanea solo ese horario, 7 días.
 - Reglas de `planearViajes`:
   - Para cada fecha Bogotá de hoy a hoy+dias−1 y cada horario no pausado, con la fecha dentro de `[desde, hasta]` y su día de la semana en `dias`, el id es `${horarioId}_${fecha}`.
-  - Si el viaje no existe y `programadoPara > ahora`, se crea con `estado` `asignado` si hay `conductorId`, si no `pendiente`, con `tarifaTrayecto` y los estudiantes copiados del horario.
+  - Si el viaje no existe y `programadoPara > ahora`, se crea con `servicio: 'estudiantes'`, `tipo: 'fijo'`, `estado` `asignado` si hay `conductorId` o `pendiente` si no, `tarifaFija` = `tarifaTrayecto` del horario y los estudiantes (con `plan` y `planHasta`) copiados del horario y de sus fichas.
   - Si existe, está en `pendiente`/`asignado` y no tiene `editadoManual`, se actualiza lo que cambió.
   - Si existe un viaje del horario en `pendiente`/`asignado`, sin `editadoManual`, para una fecha que ya no corresponde (pausado, día quitado, fuera de vigencia o horario borrado), se cancela.
   - Nunca se tocan viajes en otro estado.
@@ -455,14 +464,16 @@ expect(decidirAvisos({ programadoPara: addMin(t, 10), estado: 'asignado', conduc
   - `BuscadorDirecciones` (interfaz): `Future<List<Sugerencia>> sugerencias(String texto, {LatLng? cerca})` y `Future<Lugar> detalle(String placeId)`. Implementación con Places API (New), sesgada a la ciudad de la universidad.
   - `FormularioLugar`: campo con autocompletado que devuelve `Lugar`.
 - Pantallas:
-  - Universidades con su tarifa.
+  - Universidades y **Tarifas** (solo admin): por universidad, los valores de Nights (hora y minuto extra), Airports (semana y fin de semana/festivo) y el trayecto por defecto de Estudiantes, con `Tarifas.iniciales` al crear la universidad. Al guardar se muestra «Los nuevos valores aplican a los viajes que se creen desde ahora».
+  - Estudiantes: plan (`semestral`, `mensualidad`, `por viaje`) con su fecha de vencimiento; la lista marca «Plan vencido» si `planHasta` ya pasó. Método habitual con todas las opciones, incluido efectivo.
   - Estudiantes: buscar por nombre o teléfono, direcciones guardadas, plan, método habitual y la casilla obligatoria de autorización.
   - Conductores: crea la cuenta con `crearUsuario`, con vehículo, universidades y foto (se sube a Firebase Storage en `conductores/{uid}.jpg`; `storage.rules` permite escribir solo al admin y leer a admin y despachadores).
   - Despachadores: crear, asignar universidades y desactivar.
 
 - [ ] **Step 1: Pruebas de widget que fallan:**
   - guardar un estudiante sin la casilla de autorización muestra «Falta la autorización de datos» y no llama al repo;
-  - un despachador no ve el menú «Universidades»;
+  - un despachador no ve los menús «Universidades» ni «Tarifas»;
+  - el admin cambia la hora de Nights a 65000 y se llama UniversidadesRepo.actualizar con 	arifas.nights.valorHora: 65000; un viaje ya creado conserva su 	arifa.valorHora (prueba con ake_cloud_firestore);
   - un conductor que entra al panel ve el aviso de la app móvil.
 - [ ] **Step 2: Correr** `flutter test apps/panel` → FAIL.
 - [ ] **Step 3: Implementar.** El script de Maps JS va en `web/index.html`; la clave se pasa con `--dart-define=MAPS_KEY`.
@@ -507,8 +518,10 @@ expect(decidirAvisos({ programadoPara: addMin(t, 10), estado: 'asignado', conduc
     - Selector de fecha.
   - **Nuevo viaje** (`/nuevo`, atajo de teclado `N` desde «Hoy»), pensado para cargar un pedido en menos de 30 s:
     - Busca al estudiante por nombre o teléfono; al elegirlo, la recogida se llena con su dirección «Casa».
-    - Hora: la siguiente media hora con al menos 30 min de margen. Horas pactadas: 1, en pasos de 0,5.
-    - Tarifa: la de la universidad, editable para ese viaje.
+    - Servicio: **Nights** (por defecto) o **Airports**.
+    - Hora: la siguiente media hora con al menos 30 min de margen.
+    - Nights: horas pactadas 1, en pasos de 0,5; valor hora y minuto extra copiados de la tarifa de la universidad, editables para ese viaje.
+    - Airports: `tarifaFija` propuesta con `tarifaAirports` según la fecha elegida (se recalcula si cambia la fecha, salvo que el despachador la haya editado), editable.
     - Conductor: opcional. Se puede agregar otro estudiante o paradas.
     - `Enter` guarda.
 
@@ -517,6 +530,7 @@ expect(decidirAvisos({ programadoPara: addMin(t, 10), estado: 'asignado', conduc
   - a las 7:50 un viaje de las 8:00 en `asignado` se pinta como alerta, y uno en `enCamino` no;
   - el formulario rellena la casa del estudiante y la hora por defecto (con `ahora` 7:10 → 8:00);
   - no guarda sin estudiante ni recogida;
+  - en Airports con fecha sábado 2026-12-12 propone $ 80.000; al cambiar a lunes 2026-12-14 propone $ 70.000; si el despachador escribió otro valor, cambiar la fecha no lo pisa;
   - `Enter` guarda y vuelve a «Hoy».
 - [ ] **Step 2: Correr** → FAIL.
 - [ ] **Step 3: Implementar.**
@@ -570,7 +584,7 @@ expect(debeEnviarUbicacion(ultimoEnvio: t, ahora: t.add(Duration(seconds: 60)), 
   - `String generarCsv(List<Viaje> viajes, Map<String,String> nombresUniversidad)`:
     - Separador `;` y BOM UTF‑8, para que Excel en español lo abra bien.
     - Una fila por línea de estudiante.
-    - Columnas: `fecha;hora;universidad;tipo;estudiante;conductor;estado;minutos_servicio;minutos_cobrables;total_viaje;valor_estudiante;metodo;estado_pago;revisar`.
+    - Columnas: `fecha;hora;universidad;servicio;tipo;estudiante;conductor;estado;minutos_servicio;minutos_cobrables;total_viaje;valor_estudiante;metodo;estado_pago;revisar`.
 
 - [ ] **Step 1: Pruebas que fallan:**
   - el CSV de un viaje con 2 estudiantes tiene 3 renglones (encabezado + 2), empieza con `\uFEFF`, y los nombres con `;` van entre comillas;
@@ -657,7 +671,8 @@ test('tiempoTranscurrido incluye las esperas', () {
   expect(tiempoTranscurrido([ev(enCurso, '10:00'), ev(enEspera, '10:30'), ev(enCurso, '11:00')], hora('11:10')), Duration(minutes: 70));
 });
 testWidgets('en enCurso muestra Parada y Fin; en enEspera muestra Reanudar y Fin', ...);
-testWidgets('el resumen muestra el total estimado de 62.400', ...); // caso minuto_empezado
+testWidgets('el resumen muestra el total estimado de 124.000', ...); // caso minuto_empezado
+testWidgets('en Airports el resumen muestra la tarifa fija sin minutos extra', ...);
 ```
 
 - [ ] **Step 2: Correr** → FAIL.

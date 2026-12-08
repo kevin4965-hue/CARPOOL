@@ -10,8 +10,12 @@ El dueño opera un **negocio de transporte para estudiantes universitarios que y
 - Los estudiantes piden por WhatsApp.
 - Hay **horarios fijos** (viajes recurrentes, por ejemplo casa → universidad cada día a la misma hora) y **servicios a pedido** fuera de la universidad (ir a un bar, hacer varias diligencias, con el conductor esperando entre paradas).
 - **El dueño asigna el conductor** de cada viaje a mano.
-- **Cobro por tiempo:** se pacta una tarifa por hora y, si el servicio se excede, se cobra por minuto adicional.
-- **Formas de pago:** Nequi, transferencia, tarjeta de crédito o mensualidad, según el servicio.
+- **Tres servicios** (dato del dueño, 2026-12-08):
+  1. **Carpool Estudiantes:** horarios fijos a la universidad. Se paga por **semestre** (también puede haber mensualidad o pago por trayecto).
+  2. **Carpool Nights:** salidas a pedido, **$60.000 la hora**; si se excede lo pactado, se cobra por minuto adicional.
+  3. **Carpool Airports:** viajes al aeropuerto con **tarifa fija por viaje**: **$70.000 de lunes a viernes** y **$80.000 sábados, domingos y festivos**.
+- **Los valores de las tarifas se pueden cambiar** desde el panel.
+- **Formas de pago:** efectivo, Nequi, Daviplata, transferencia, tarjeta de crédito, mensualidad o semestre, según el servicio.
 
 **Lo que más le duele hoy:** (1) acordarse de los horarios fijos y (2) saber dónde está cada conductor.
 
@@ -76,6 +80,7 @@ No es una copia de Uber. El modelo es de **conductor por horas con reservas**, n
 8. **Verificación de estudiantes por correo institucional** (fase 2). *(Propuesta mía, no objetada.)*
 9. **Reglas de cobro** de 6.7, confirmadas por el dueño.
 10. **Android y iPhone desde la fase 1** para la app del conductor.
+11. **Tres servicios con sus tarifas** (Estudiantes, Nights, Airports), **tarifas editables** y **pago en efectivo**.
 
 **Decisiones mías, tomadas tras la revisión del diseño** (el dueño puede corregirlas):
 - **Alertas con el panel cerrado:** el administrador y los despachadores también pueden entrar a la app móvil con **rol de despachador**, una versión reducida con la agenda de hoy, el mapa y las alertas. Las alertas de 6.3 llegan como notificación push al celular. No se usa la notificación del navegador porque no es confiable, sobre todo en iPhone.
@@ -98,19 +103,23 @@ En la fase 1 los únicos usuarios son el dueño y sus conductores. Las cuentas d
 ### 6.2 Datos principales
 
 - **Universidad:** nombre, ciudad, dominio de correo institucional (para la fase 2) y ubicación del campus.
-- **Estudiante (pasajero):** nombre, teléfono, universidad, direcciones guardadas (casa, etc.), notas y forma de pago habitual (incluida la mensualidad).
+- **Estudiante (pasajero):** nombre, teléfono, universidad, direcciones guardadas (casa, etc.), notas, forma de pago habitual y **plan**: `semestral`, `mensualidad` o `por viaje`, con su fecha de vencimiento (`plan hasta`). Un plan vencido se cobra como «por viaje» y el panel lo marca.
 - **Conductor:** nombre, teléfono, foto, vehículo (placa, marca, modelo, color, cupos), universidades o ciudad donde opera y estado (fuera de turno, disponible, asignado, en viaje).
-- **Tarifa por hora (servicios a pedido):** valor por hora y valor del minuto adicional, por universidad, con la opción de ajustar los valores y las horas pactadas en cada viaje.
+- **Tarifas por servicio**, por universidad y **editables por el administrador** en el panel:
+  - *Nights:* valor por hora (60.000) y valor del minuto adicional (por defecto 1.000, es decir, la hora dividida en 60).
+  - *Airports:* valor de lunes a viernes (70.000) y valor de sábado, domingo y festivo (80.000).
+  - *Estudiantes:* valor por trayecto por defecto para los horarios nuevos.
+  - Un cambio de tarifa aplica a los viajes que se creen después. Cada viaje guarda una copia de los valores con que se creó, y el despachador puede ajustarlos en cada viaje.
 - **Horario fijo (plantilla):** estudiante(s), días de la semana, hora de recogida, origen, destino, conductor habitual, vigencia (desde y hasta) y **tarifa fija por trayecto**.
 - **Viaje:**
-  - Tipo (fijo o a pedido) y, si es fijo, la plantilla que lo generó.
+  - Servicio (`estudiantes`, `nights` o `airports`), tipo (fijo o a pedido) y, si es fijo, la plantilla que lo generó.
   - Fecha y hora programadas.
   - Estudiante(s), origen, paradas y destino.
   - Conductor asignado.
   - Estado: `pendiente` → `asignado` → `en camino` → `en el punto` → `en curso` ⇄ `en espera` → `finalizado`, o `cancelado`.
   - Marcas de tiempo reales.
   - Tarifa aplicada, minutos cobrables y total calculado del viaje.
-  - **Una línea por estudiante:** plan (`mensualidad`, `por viaje`), valor que le corresponde, método de pago y estado (`pendiente` o `pagado`). En la fase 1 el pago se marca a mano.
+  - **Una línea por estudiante:** plan (`semestral`, `mensualidad`, `por viaje`), valor que le corresponde, método de pago (`efectivo`, `nequi`, `daviplata`, `transferencia`, `tarjeta`, `mensualidad`, `semestral`) y estado (`pendiente` o `pagado`). En la fase 1 el pago se marca a mano.
 - **Ubicación del conductor:** la última posición, con su hora, en un documento por conductor; además, el recorrido de cada viaje para resolver reclamos.
 
 ### 6.3 Horarios fijos sin depender de la memoria
@@ -137,7 +146,8 @@ En la fase 1 los únicos usuarios son el dueño y sus conductores. Las cuentas d
   - Asignar o reasignar con un toque o arrastrando.
 - **Mapa en vivo** (6.4).
 - **Nuevo viaje a pedido:**
-  - Formulario rápido: estudiante (buscar por nombre o teléfono), recogida, paradas y destino (con autocompletado de direcciones), hora, horas pactadas y conductor.
+  - Formulario rápido: servicio (Nights o Airports), estudiante (buscar por nombre o teléfono), recogida, paradas y destino (con autocompletado de direcciones), hora, horas pactadas (Nights) o tarifa fija propuesta según el día (Airports) y conductor.
+- **Tarifas:** el administrador cambia los valores de cada servicio por universidad.
   - Objetivo: cargar un pedido de WhatsApp en **menos de 30 segundos**.
 - **Horarios fijos:** lista y calendario semanal; crear, editar y pausar.
 - **Estudiantes, conductores, universidades y tarifas:** altas, bajas y cambios.
@@ -157,7 +167,7 @@ En la fase 1 los únicos usuarios son el dueño y sus conductores. Las cuentas d
 
 ### 6.7 Cálculo del cobro (reglas confirmadas por el dueño)
 
-**Servicios a pedido (por hora):**
+**Carpool Nights (por hora):**
 
 ```
 minutos_cobrables = minutos_servicio + max(0, minutos_espera_recogida − 5)
@@ -170,14 +180,19 @@ total = valor_hora × horas_pactadas
 - **Lo pactado es el mínimo:** si el servicio dura menos que las horas pactadas, se cobran igual las horas pactadas.
 - **Minutos extra:** se cobra **cada minuto empezado**. Los segundos redondean siempre hacia arriba: 3 min 20 s = 4 minutos. Este redondeo se aplica tanto al exceso como a la espera al recoger.
 
-**Viajes de horario fijo:**
-- **Sin mensualidad:** **tarifa fija por trayecto**, definida en cada horario fijo. No depende del tiempo; los tiempos se registran igual.
-- **Con mensualidad:** el estudiante no paga ese viaje (método `mensualidad`, valor 0); solo se registran los tiempos.
+**Carpool Airports (tarifa fija por viaje):**
+- Valor de lunes a viernes, o valor de sábado, domingo y festivo, según la **fecha de recogida** (hora de Bogotá; festivos de Colombia).
+- El panel propone el valor al crear el viaje y el despachador lo puede cambiar. No depende del tiempo; los tiempos se registran igual.
+
+**Carpool Estudiantes (horarios fijos):**
+- **Sin plan vigente:** **tarifa fija por trayecto**, definida en cada horario fijo. No depende del tiempo; los tiempos se registran igual.
+- **Con plan semestral o mensualidad vigente:** el estudiante no paga ese viaje (método `semestral` o `mensualidad`, valor 0); solo se registran los tiempos.
+- **Los planes cubren solo Carpool Estudiantes.** En Nights y Airports paga todo estudiante. *(Mi decisión.)*
 
 **Viajes con varios estudiantes:**
 - **El cobro y el pago se registran por estudiante dentro del viaje**, no por viaje. Cada estudiante tiene en el viaje su línea con plan, valor, método y estado de pago.
-- **Cada estudiante paga según su propio plan:** quien tiene mensualidad no paga ese viaje, y los demás pagan por el viaje.
-- **Reparto entre quienes pagan:** el total del viaje (por tiempo o por trayecto) se **divide en partes iguales entre los estudiantes que no tienen mensualidad**. *(Mi decisión; el dueño confirmó solo el caso mixto.)* El despachador puede ajustar a mano el valor de cada estudiante.
+- **Cada estudiante paga según su propio plan:** quien tiene un plan vigente que cubre el viaje no paga, y los demás pagan por el viaje.
+- **Reparto entre quienes pagan:** el total del viaje se **divide en partes iguales entre los estudiantes que pagan**. *(Mi decisión; el dueño confirmó solo el caso mixto.)* El despachador puede ajustar a mano el valor de cada estudiante.
 
 El cálculo se hace en el servidor (Cloud Function) al finalizar el viaje, a partir de los tiempos registrados, y queda guardado con el desglose para mostrarlo en el panel y, en la fase 2, al estudiante.
 
