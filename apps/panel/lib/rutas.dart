@@ -13,6 +13,8 @@ import 'features/catalogos/despachadores_page.dart';
 import 'features/catalogos/estudiantes_page.dart';
 import 'features/catalogos/tarifas_page.dart';
 import 'features/catalogos/universidades_page.dart';
+import 'features/festivos/festivos_banner.dart';
+import 'features/horarios/horarios_page.dart';
 
 /// Rutas que solo ve el administrador.
 const rutasSoloAdmin = {
@@ -55,10 +57,10 @@ final routerProvider = Provider<GoRouter>((ref) {
         builder: (context, state, child) =>
             Marco(ubicacion: state.matchedLocation, hijo: child),
         routes: [
-          _ruta('/hoy', const PaginaPendiente('Hoy')),
+          _ruta('/hoy', const _HoyProvisional()),
           _ruta('/mapa', const PaginaPendiente('Mapa')),
           _ruta('/nuevo', const PaginaPendiente('Nuevo viaje')),
-          _ruta('/horarios', const PaginaPendiente('Horarios')),
+          _ruta('/horarios', const HorariosPage()),
           _ruta('/finalizados', const PaginaPendiente('Finalizados')),
           _ruta('/estudiantes', const EstudiantesPage()),
           _ruta('/conductores', const ConductoresPage()),
@@ -81,3 +83,21 @@ GoRoute _ruta(String ruta, Widget pagina) => GoRoute(
   pageBuilder: (_, state) =>
       NoTransitionPage(key: state.pageKey, child: pagina),
 );
+
+/// Marcador de «Hoy» hasta que se construya la pantalla; ya muestra festivos.
+class _HoyProvisional extends StatelessWidget {
+  const _HoyProvisional();
+
+  @override
+  Widget build(BuildContext context) => const Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      CabeceraPagina(titulo: 'Hoy'),
+      FestivosBanner(),
+      Padding(
+        padding: EdgeInsets.all(16),
+        child: Text('Esta pantalla se habilita en una próxima entrega.'),
+      ),
+    ],
+  );
+}

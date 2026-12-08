@@ -75,3 +75,19 @@ String nombreUniversidad(List<Universidad> todas, String id) {
   }
   return id;
 }
+
+final horariosProvider = StreamProvider<List<Horario>>((ref) {
+  final s = ref.watch(sesionProvider).value;
+  if (s == null) return Stream.value(const <Horario>[]);
+  return ref.watch(horariosRepoProvider).lista(s.filtroUniversidades);
+});
+
+/// Viajes de una fecha "yyyy-MM-dd" (según las universidades de la sesión).
+final viajesDelDiaProvider = StreamProvider.family<List<Viaje>, String>((
+  ref,
+  fecha,
+) {
+  final s = ref.watch(sesionProvider).value;
+  if (s == null) return Stream.value(const <Viaje>[]);
+  return ref.watch(viajesRepoProvider).delDia(fecha, s.filtroUniversidades);
+});
