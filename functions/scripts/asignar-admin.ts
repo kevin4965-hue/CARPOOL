@@ -26,7 +26,7 @@ async function main(): Promise<void> {
     activo: true,
     tokens: [],
     orgId: "principal",
-  });
+  }, { merge: true });
   console.log(
     `Listo: ${email} (uid ${user.uid}) ahora es administrador. Debe volver a iniciar sesión para que el cambio surta efecto.`,
   );

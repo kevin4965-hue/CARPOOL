@@ -1,6 +1,7 @@
 import { initializeApp, getApps } from "firebase-admin/app";
 import { getAuth } from "firebase-admin/auth";
 import { getFirestore } from "firebase-admin/firestore";
+import { crearUsuarioLogica } from "../src/usuarios";
 import { beforeAll, describe, expect, it } from "vitest";
 
 process.env.FIRESTORE_EMULATOR_HOST ??= "127.0.0.1:8080";
@@ -36,9 +37,10 @@ async function llamar(fn: string, token: string, data: unknown) {
   return { status: r.status, body: (await r.json()) as any };
 }
 
+const VEH = { placa: "ABC123", marca: "Kia", modelo: "Picanto", color: "Rojo", cupos: 4 };
 const nuevo = (extra: Record<string, unknown> = {}) => ({
   email: "cond1@test.co", password: "secreto-123", nombre: "Pedro", rol: "conductor",
-  universidades: ["uni1"], telefono: "300", vehiculo: "Kia ABC123", ...extra,
+  universidades: ["uni1"], telefono: "300", vehiculo: VEH, ...extra,
 });
 
 describe("callables de usuarios", { timeout: 60000 }, () => {
@@ -57,10 +59,14 @@ describe("callables de usuarios", { timeout: 60000 }, () => {
   });
 
   it("valida las entradas", async () => {
-    for (const mala of [{ email: "no" }, { password: "corta" }, { rol: "admin" }, { universidades: [] }]) {
+    for (const mala of [{ email: "no" }, { password: "corta" }, { rol: "admin" }, { universidades: [] },
+      { vehiculo: "Kia" }, { vehiculo: { ...VEH, placa: "" } }, { vehiculo: { ...VEH, cupos: 0 } },
+      { vehiculo: { ...VEH, cupos: "4" } }, { telefono: 300 }]) {
       const r = await llamar("crearUsuario", admin, nuevo(mala));
       expect(r.body.error.status).toBe("INVALID_ARGUMENT");
     }
+    const email = (nuevo() as any).email;
+    await expect(auth.getUserByEmail(email)).rejects.toThrow();
   });
 
   it("el admin crea un conductor con claims, usuarios y conductores; luego lo desactiva", async () => {
@@ -72,7 +78,7 @@ describe("callables de usuarios", { timeout: 60000 }, () => {
       rol: "conductor", nombre: "Pedro", universidades: ["uni1"], activo: true, tokens: [], orgId: "principal",
     });
     expect((await db.doc(`conductores/${uid}`).get()).data()).toEqual({
-      nombre: "Pedro", telefono: "300", vehiculo: "Kia ABC123", universidades: ["uni1"],
+      nombre: "Pedro", telefono: "300", vehiculo: VEH, universidades: ["uni1"],
       enTurno: false, activo: true, orgId: "principal", fotoUrl: null,
     });
 
@@ -85,6 +91,8 @@ describe("callables de usuarios", { timeout: 60000 }, () => {
     expect(doc.tokens).toEqual([]);
     expect((await db.doc(`conductores/${uid}`).get()).data()!.activo).toBe(false);
 
+    expect((await auth.getUser(uid)).tokensValidAfterTime).toBeTruthy();
+
     await llamar("cambiarActivo", admin, { uid, activo: true });
     expect((await auth.getUser(uid)).disabled).toBe(false);
     expect((await db.doc(`conductores/${uid}`).get()).data()!.activo).toBe(true);
@@ -93,5 +101,27 @@ describe("callables de usuarios", { timeout: 60000 }, () => {
   it("cambiarActivo lo rechaza un despachador", async () => {
     const r = await llamar("cambiarActivo", despachador, { uid: "x", activo: false });
     expect(r.body.error.status).toBe("PERMISSION_DENIED");
+  });
+
+  it("cambiarActivo rechaza uid sin documento y no crea documentos sueltos", async () => {
+    const r = await llamar("cambiarActivo", admin, { uid: "fantasma", activo: false });
+    expect(r.body.error.status).toBe("NOT_FOUND");
+    expect((await db.doc("usuarios/fantasma").get()).exists).toBe(false);
+  });
+
+  it("cambiarActivo rechaza desactivar a un administrador", async () => {
+    const uid = (await auth.getUserByEmail("admin@test.co")).uid;
+    await db.doc(`usuarios/${uid}`).set({ rol: "admin", activo: true, tokens: [] });
+    const r = await llamar("cambiarActivo", admin, { uid, activo: false });
+    expect(r.body.error.status).toBe("FAILED_PRECONDITION");
+    expect((await auth.getUser(uid)).disabled).toBe(false);
+  });
+
+  it("si Firestore falla tras crear en Auth, se borra el usuario de Auth", async () => {
+    const dbRoto = { batch: () => { throw new Error("falla"); }, doc: () => ({}) } as any;
+    await expect(crearUsuarioLogica(nuevo({ email: "huerfano@test.co" }), dbRoto)).rejects.toMatchObject({
+      code: "internal",
+    });
+    await expect(auth.getUserByEmail("huerfano@test.co")).rejects.toThrow();
   });
 });

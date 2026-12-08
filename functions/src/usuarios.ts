@@ -14,9 +14,11 @@ function texto(v: unknown): v is string {
   return typeof v === "string" && v.trim().length > 0;
 }
 
-export const crearUsuario = onCall(async (request) => {
-  exigirAdmin(request);
-  const d = (request.data ?? {}) as Record<string, unknown>;
+/** Lógica de alta; `db` es inyectable para probar la limpieza de huérfanos. */
+export async function crearUsuarioLogica(
+  d: Record<string, unknown>,
+  db: FirebaseFirestore.Firestore = getFirestore(),
+): Promise<{ uid: string }> {
   if (typeof d.email !== "string" || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(d.email)) {
     throw new HttpsError("invalid-argument", "El correo electrónico no es válido.");
   }
@@ -33,6 +35,27 @@ export const crearUsuario = onCall(async (request) => {
     !d.universidades.every((u) => texto(u))
   ) {
     throw new HttpsError("invalid-argument", "Debe indicar al menos una universidad.");
+  }
+  if (d.telefono !== undefined && typeof d.telefono !== "string") {
+    throw new HttpsError("invalid-argument", "El teléfono debe ser texto.");
+  }
+  let vehiculo: Record<string, unknown> | null = null;
+  if (d.rol === "conductor") {
+    const v = d.vehiculo as Record<string, unknown> | undefined;
+    if (!v || typeof v !== "object" || !texto(v.placa)) {
+      throw new HttpsError("invalid-argument", "El vehículo debe incluir la placa.");
+    }
+    if (typeof v.cupos !== "number" || !Number.isInteger(v.cupos) || v.cupos <= 0) {
+      throw new HttpsError("invalid-argument", "Los cupos del vehículo deben ser un entero positivo.");
+    }
+    for (const c of ["marca", "modelo", "color"]) {
+      if (v[c] !== undefined && typeof v[c] !== "string") {
+        throw new HttpsError("invalid-argument", `El campo ${c} del vehículo debe ser texto.`);
+      }
+    }
+    vehiculo = {
+      placa: v.placa, marca: v.marca ?? "", modelo: v.modelo ?? "", color: v.color ?? "", cupos: v.cupos,
+    };
   }
   const { email, password, nombre, rol } = d as { email: string; password: string; nombre: string; rol: string };
   const universidades = d.universidades as string[];
@@ -51,7 +74,6 @@ export const crearUsuario = onCall(async (request) => {
 
   try {
     await auth.setCustomUserClaims(uid, { rol, unis: universidades });
-    const db = getFirestore();
     const batch = db.batch();
     batch.set(db.doc(`usuarios/${uid}`), {
       rol, nombre, universidades, activo: true, tokens: [], orgId: ORG,
@@ -60,7 +82,7 @@ export const crearUsuario = onCall(async (request) => {
       batch.set(db.doc(`conductores/${uid}`), {
         nombre,
         telefono: d.telefono ?? "",
-        vehiculo: d.vehiculo ?? "",
+        vehiculo,
         universidades,
         enTurno: false,
         activo: true,
@@ -74,6 +96,11 @@ export const crearUsuario = onCall(async (request) => {
     throw new HttpsError("internal", "No se pudo guardar el usuario; no se creó la cuenta.");
   }
   return { uid };
+}
+
+export const crearUsuario = onCall(async (request) => {
+  exigirAdmin(request);
+  return crearUsuarioLogica((request.data ?? {}) as Record<string, unknown>);
 });
 
 export const cambiarActivo = onCall(async (request) => {
@@ -86,19 +113,29 @@ export const cambiarActivo = onCall(async (request) => {
 
   const auth = getAuth();
   const db = getFirestore();
+  const usuarioRef = db.doc(`usuarios/${uid}`);
+  const doc = await usuarioRef.get();
+  if (!doc.exists) throw new HttpsError("not-found", "El usuario no existe.");
+  if (doc.data()!.rol === "admin") {
+    throw new HttpsError("failed-precondition", "No se puede cambiar el estado de un administrador.");
+  }
+
+  // Orden: primero Firestore (tokens y activo), luego revocar sesiones y por último
+  // deshabilitar/habilitar en Auth. Todos los pasos son idempotentes: si uno falla,
+  // reintentar la misma llamada converge al estado deseado.
+  const cambios: Record<string, unknown> = { activo };
+  if (!activo) cambios.tokens = [];
+  await usuarioRef.update(cambios);
+  const cond = db.doc(`conductores/${uid}`);
+  if ((await cond.get()).exists) await cond.update({ activo });
+  if (!activo) await auth.revokeRefreshTokens(uid);
   try {
     await auth.updateUser(uid, { disabled: !activo });
   } catch (e) {
     if ((e as { code?: string }).code === "auth/user-not-found") {
-      throw new HttpsError("not-found", "El usuario no existe.");
+      throw new HttpsError("not-found", "El usuario no existe en Auth.");
     }
     throw new HttpsError("internal", "No se pudo actualizar el usuario.");
   }
-  const cambios: Record<string, unknown> = { activo };
-  if (!activo) cambios.tokens = [];
-  await db.doc(`usuarios/${uid}`).set(cambios, { merge: true });
-  const cond = db.doc(`conductores/${uid}`);
-  if ((await cond.get()).exists) await cond.update({ activo });
-  if (!activo) await auth.revokeRefreshTokens(uid);
   return { ok: true };
 });
