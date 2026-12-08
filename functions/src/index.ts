@@ -67,3 +67,5 @@ export const alFinalizarViaje = onDocumentUpdated("viajes/{id}", async (event) =
     });
   }
 });
+
+export { crearUsuario, cambiarActivo } from "./usuarios";
