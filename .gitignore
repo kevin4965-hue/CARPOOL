@@ -10,7 +10,6 @@
 .flutter-plugins
 .flutter-plugins-dependencies
 .packages
-pubspec.lock
 
 # Functions
 functions/lib/
