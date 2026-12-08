@@ -83,6 +83,15 @@ void main() {
     expect((await db.collection('viajes/v1/eventos').get()).docs, isEmpty);
   });
 
+  // fake_cloud_firestore ignora `Source`: aquí solo se comprueba que la lectura
+  // con origen caché no cambia la validación ni las formas de escritura (la
+  // preferencia por la caché se verifica en el dispositivo).
+  test('cambiarEstado con viaje inexistente lanza StateError', () async {
+    await expectLater(
+        repo.cambiarEstado('nada', EstadoViaje.enCamino, DateTime.now()),
+        throwsStateError);
+  });
+
   test('cancelarDelDia no cancela viajes enCurso', () async {
     await sembrar(db, viajeDe(id: 'a', estado: EstadoViaje.pendiente));
     await sembrar(db, viajeDe(id: 'b', estado: EstadoViaje.asignado));

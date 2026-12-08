@@ -23,10 +23,19 @@ final reloj = DateTime.utc(2026, 12, 10, 16, 5); // 11:05 Bogotá
 /// Repo que registra llamadas y simula la escritura local de Firestore: lo
 /// local se aplica al instante y la confirmación llega tarde o nunca.
 class RepoEspia extends ViajesRepo {
-  RepoEspia(this.db, FirebaseAuth auth, {this.demora, this.nuncaCompleta = false})
+  RepoEspia(
+    this.db,
+    FirebaseAuth auth, {
+    this.demora,
+    this.demoraGet,
+    this.nuncaCompleta = false,
+  })
     : super(db, auth);
   final FirebaseFirestore db;
   final Duration? demora;
+
+  /// Como el `get()` previo del repo real: tarda antes de escribir en local.
+  final Duration? demoraGet;
   final bool nuncaCompleta;
   final llamadas = <EstadoViaje>[];
 
@@ -37,6 +46,7 @@ class RepoEspia extends ViajesRepo {
     DateTime telefonoAt,
   ) async {
     llamadas.add(nuevo);
+    if (demoraGet != null) await Future<void>.delayed(demoraGet!);
     final ref = db.collection('viajes').doc(id);
     await ref.update({'estado': nuevo.name});
     await ref.collection('eventos').add({
@@ -70,13 +80,20 @@ class Prueba {
     EstadoViaje estado = EstadoViaje.asignado,
     Map<String, dynamic> Function(Map<String, dynamic>)? ajusta,
     Duration? demora,
+    Duration? demoraGet,
     bool nuncaCompleta = false,
     this.sinConexion,
   }) : e = Entorno(sesionDe(Rol.conductor)) {
     var doc = viajeDoc(e.sesionActual.uid, estado, programado);
     if (ajusta != null) doc = ajusta(doc);
     e.db.collection('viajes').doc('v1').set(doc);
-    repo = RepoEspia(e.db, e.auth, demora: demora, nuncaCompleta: nuncaCompleta);
+    repo = RepoEspia(
+      e.db,
+      e.auth,
+      demora: demora,
+      demoraGet: demoraGet,
+      nuncaCompleta: nuncaCompleta,
+    );
   }
   final Entorno e;
   late final RepoEspia repo;
@@ -219,6 +236,42 @@ void main() {
       // Vence la espera del ack (2 s en la prueba): nada explota.
       await t.pump(const Duration(seconds: 3));
       await t.pump(const Duration(seconds: 3));
+      expect(t.takeException(), isNull);
+      await cerrar(t);
+    },
+  );
+
+  testWidgets(
+    'get lento (más que el ack): repetir la misma acción tras el plazo no '
+    'envía otra llamada ni muestra error',
+    (t) async {
+      final p = Prueba(demoraGet: const Duration(seconds: 5));
+      await p.abrir(t);
+      await t.tap(find.text('Voy en camino'));
+      await p.pasar(t);
+      // Vence el plazo del ack (2 s) con el estado local aún sin cambiar.
+      await t.pump(const Duration(seconds: 3));
+      expect(boton('Voy en camino'), findsOneWidget);
+      expect(
+        t.widget<FilledButton>(boton('Voy en camino')).onPressed,
+        isNotNull,
+      );
+      await t.tap(find.text('Voy en camino'));
+      await p.pasar(t);
+      expect(p.repo.llamadas, [EstadoViaje.enCamino]);
+      expect(find.text('No se pudo registrar la marca'), findsNothing);
+      // Termina el get: se escribe una sola vez y aparece la siguiente acción.
+      await t.pump(const Duration(seconds: 4));
+      await p.pasar(t);
+      expect(p.repo.llamadas, [EstadoViaje.enCamino]);
+      expect(boton('Llegué'), findsOneWidget);
+      expect(
+        await p.e.db.collection('viajes/v1/eventos').get().then(
+          (s) => s.docs.length,
+        ),
+        1,
+      );
+      expect(find.text('No se pudo registrar la marca'), findsNothing);
       expect(t.takeException(), isNull);
       await cerrar(t);
     },

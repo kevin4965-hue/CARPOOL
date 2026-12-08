@@ -91,7 +91,18 @@ class ViajesRepo {
   Future<void> cambiarEstado(
       String id, EstadoViaje nuevo, DateTime telefonoAt) async {
     final ref = _col.doc(id);
-    final actual = (await ref.get()).data()?['estado'];
+    // Primero la caché local (incluye las marcas pendientes): sin señal
+    // `get()` al servidor tarda en caer a la caché. Solo si el documento no
+    // está en caché se consulta al servidor.
+    Map<String, dynamic>? datos;
+    try {
+      final c = await ref.get(const GetOptions(source: Source.cache));
+      if (c.exists) datos = c.data();
+    } catch (_) {
+      // No está en caché.
+    }
+    datos ??= (await ref.get()).data();
+    final actual = datos?['estado'];
     final estadoActual =
         EstadoViaje.values.where((e) => e.name == actual).firstOrNull;
     if (estadoActual == null ||

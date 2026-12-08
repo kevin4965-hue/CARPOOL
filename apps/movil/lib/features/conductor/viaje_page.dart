@@ -104,7 +104,16 @@ class _ViajePageState extends ConsumerState<ViajePage> {
   EstadoViaje? _estadoAlTocar;
   int _marca = 0;
 
+  // Transiciones (desde>hasta) cuya llamada aún no termina (éxito o error;
+  // el plazo del ack NO cuenta). Una repetición mientras está pendiente se
+  // ignora: el `get()` previo del repo puede tardar más que el plazo.
+  final _pendientes = <String, int>{};
+  int _ficha = 0;
+  static String _clave(EstadoViaje d, EstadoViaje h) => '${d.name}>${h.name}';
+
   Future<void> _marcar(Viaje v, EstadoViaje destino) async {
+    final clave = _clave(v.estado, destino);
+    if (_pendientes.containsKey(clave)) return;
     if (_enCurso && v.estado == _estadoAlTocar) return;
     if (destino == EstadoViaje.finalizado) {
       final ok = await showDialog<bool>(
@@ -132,7 +141,10 @@ class _ViajePageState extends ConsumerState<ViajePage> {
           ],
         ),
       );
-      if (ok != true || !mounted || (_enCurso && v.estado == _estadoAlTocar)) {
+      if (ok != true ||
+          !mounted ||
+          _pendientes.containsKey(clave) ||
+          (_enCurso && v.estado == _estadoAlTocar)) {
         return;
       }
     }
@@ -140,6 +152,8 @@ class _ViajePageState extends ConsumerState<ViajePage> {
     final espera = ref.read(esperaAckProvider);
     final ahora = ref.read(ahoraProvider)();
     final mio = ++_marca;
+    final ficha = ++_ficha;
+    _pendientes[clave] = ficha;
     setState(() {
       _enCurso = true;
       _estadoAlTocar = v.estado;
@@ -148,9 +162,13 @@ class _ViajePageState extends ConsumerState<ViajePage> {
     try {
       // Sin red la confirmación no llega: se acota la espera, la marca ya está
       // en la caché local y se enviará al volver la señal.
-      await repo
-          .cambiarEstado(v.id, destino, ahora)
-          .timeout(espera, onTimeout: () {});
+      final real = repo.cambiarEstado(v.id, destino, ahora);
+      real
+          .whenComplete(() {
+            if (_pendientes[clave] == ficha) _pendientes.remove(clave);
+          })
+          .ignore();
+      await real.timeout(espera, onTimeout: () {});
     } catch (_) {
       fallo = true;
     }
@@ -202,6 +220,8 @@ class _ViajePageState extends ConsumerState<ViajePage> {
   Widget _cuerpo(Viaje v, List<EventoViaje> eventos, bool sinConexion) {
     // Se habilita en cuanto el estado local cambió (la marca ya se aplicó en
     // la caché), sin esperar el ack del servidor.
+    // Ya no importa la transición pendiente cuyo estado de origen quedó atrás.
+    _pendientes.removeWhere((k, _) => !k.startsWith('${v.estado.name}>'));
     final bloqueado = _enCurso && v.estado == _estadoAlTocar;
     final acciones = accionesConductor(v.estado);
     final hayCurso = eventos.any((e) => e.estado == EstadoViaje.enCurso);
