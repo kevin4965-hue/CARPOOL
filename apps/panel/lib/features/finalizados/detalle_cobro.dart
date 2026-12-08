@@ -4,7 +4,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../comun/datos.dart';
 import '../../comun/etiquetas.dart';
-import '../../comun/horas.dart';
 import '../hoy/tarjeta_viaje.dart';
 
 /// Ajusta la línea de un estudiante (la página captura los errores).

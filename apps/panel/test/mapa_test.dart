@@ -5,7 +5,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:panel/features/mapa/mapa_page.dart';
-import 'package:panel/features/mapa/marcador_conductor.dart';
+import 'package:panel/features/mapa/marcador_conductor.dart' show FichaConductor;
 
 import 'ayudas.dart';
 

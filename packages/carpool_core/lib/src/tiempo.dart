@@ -9,6 +9,12 @@ String fechaBogota(DateTime instante) {
   return '${l.year.toString().padLeft(4, '0')}-${_dos(l.month)}-${_dos(l.day)}';
 }
 
+/// "HH:mm" en hora de Bogotá del [instante].
+String horaBogota(DateTime instante) {
+  final l = instante.toUtc().subtract(_desfaseBogota);
+  return '${_dos(l.hour)}:${_dos(l.minute)}';
+}
+
 /// Instante UTC de la [fecha] "yyyy-MM-dd" a la [horaHHmm] "HH:mm" de Bogotá.
 DateTime instanteBogota(String fecha, String horaHHmm) {
   final f = fecha.split('-').map(int.parse).toList();

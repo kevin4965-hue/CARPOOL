@@ -2,11 +2,6 @@ import 'package:carpool_core/carpool_core.dart';
 
 String _dos(int n) => n.toString().padLeft(2, '0');
 
-/// "HH:mm" en hora de Bogotá (UTC−5 todo el año).
-String horaBogota(DateTime instante) {
-  final l = instante.toUtc().subtract(const Duration(hours: 5));
-  return '${_dos(l.hour)}:${_dos(l.minute)}';
-}
 
 /// Minutos desde las 00:00 de Bogotá del día de [instante].
 int minutosDelDiaBogota(DateTime instante) {

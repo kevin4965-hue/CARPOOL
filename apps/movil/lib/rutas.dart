@@ -9,7 +9,8 @@ import 'features/acceso/privacidad_page.dart';
 import 'features/conductor/conductor_page.dart';
 import 'features/conductor/mis_viajes_page.dart';
 import 'features/conductor/viaje_page.dart';
-import 'features/despachador/despachador_page.dart';
+import 'features/despachador/agenda_page.dart';
+import 'features/despachador/mapa_page.dart';
 
 /// Uids que ya aceptaron el aviso en este arranque. `sesionProvider` solo se
 /// recalcula al cambiar el token, así que sin esto el ruteo no vería la
@@ -71,7 +72,9 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: '/despachador',
-        builder: (_, __) => const DespachadorPage(),
+        builder: (_, s) =>
+            AgendaPage(viajeAbierto: s.uri.queryParameters['viaje']),
+        routes: [GoRoute(path: 'mapa', builder: (_, __) => const MapaPage())],
       ),
     ],
   );

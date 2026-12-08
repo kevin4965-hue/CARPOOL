@@ -1,5 +1,7 @@
 library;
 
+export 'src/despacho/alertas.dart';
+export 'src/despacho/marcadores.dart';
 export 'src/firebase_init.dart';
 export 'src/notificaciones.dart';
 export 'src/proveedores.dart';

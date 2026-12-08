@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:material_ui/material_ui.dart';
 import 'package:movil/app.dart';
+import 'package:movil/features/comun/manejador_notificaciones.dart';
 import 'package:movil/features/conductor/plataforma.dart';
 
 final aceptoEn = DateTime.utc(2026, 12, 1);
@@ -106,6 +107,17 @@ Map<String, dynamic> viajeDoc(String uid, EstadoViaje estado, DateTime t) =>
       (k, v) => MapEntry(k, v is DateTime ? Timestamp.fromDate(v) : v),
     );
 
+/// Fuente de aperturas por notificación que las pruebas alimentan a mano.
+class AperturasFalsas implements FuenteAperturas {
+  final control = StreamController<Map<String, dynamic>>.broadcast();
+  Map<String, dynamic>? arranque;
+
+  @override
+  Stream<Map<String, dynamic>> get alAbrir => control.stream;
+  @override
+  Future<Map<String, dynamic>?> inicial() async => arranque;
+}
+
 class Entorno {
   Entorno(
     this.sesionActual, {
@@ -125,6 +137,7 @@ class Entorno {
   late final UsuariosEspia usuarios;
   late final NotificacionesFalsas notificaciones;
   final fuente = FuenteFalsa();
+  final aperturas = AperturasFalsas();
 
   Future<void> sembrarConductor({bool enTurno = false}) =>
       db.collection('conductores').doc(sesionActual.uid).set({
@@ -152,6 +165,7 @@ class Entorno {
     notificacionesProvider.overrideWithValue(notificaciones),
     permisosProvider.overrideWithValue(permisos),
     fuenteUbicacionProvider.overrideWithValue(fuente),
+    fuenteAperturasProvider.overrideWithValue(aperturas),
   ];
 
   Widget get app =>

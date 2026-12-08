@@ -111,12 +111,6 @@ class ContactoEstudiante extends ConsumerWidget {
   }
 }
 
-String horaBogota(DateTime t) {
-  final l = t.toUtc().subtract(const Duration(hours: 5));
-  return '${l.hour.toString().padLeft(2, '0')}:'
-      '${l.minute.toString().padLeft(2, '0')}';
-}
-
 String estadoTexto(EstadoViaje e) => switch (e) {
   EstadoViaje.asignado => 'Asignado',
   EstadoViaje.enCamino => 'En camino',

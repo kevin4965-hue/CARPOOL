@@ -9,7 +9,6 @@ import '../../comun/datos.dart';
 import '../../comun/horas.dart';
 import '../../comun/tabla.dart';
 import '../festivos/festivos_banner.dart';
-import 'alertas.dart';
 import 'linea_tiempo.dart';
 import 'tarjeta_viaje.dart';
 

@@ -1,7 +1,6 @@
 import 'package:carpool_core/carpool_core.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../comun/horas.dart';
 
 /// Estados en los que aún se puede asignar o reasignar.
 bool seAsigna(Viaje v) =>

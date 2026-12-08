@@ -2,6 +2,7 @@ import 'package:carpool_data/carpool_data.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'features/comun/manejador_notificaciones.dart';
 import 'rutas.dart';
 
 class MovilApp extends ConsumerWidget {
@@ -18,6 +19,8 @@ class MovilApp extends ConsumerWidget {
           .iniciar(ref.read(usuariosRepoProvider))
           .catchError((Object _) {});
     });
+    // Abre el viaje de la notificación tocada (según el rol).
+    ref.watch(manejadorNotificacionesProvider);
     return MaterialApp.router(
       title: 'Transporte U',
       debugShowCheckedModeBanner: false,

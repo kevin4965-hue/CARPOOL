@@ -33,6 +33,10 @@
         </activity>
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
+        <!-- Clave de Google Maps: reemplazar el marcador por la clave real (ver guía de puesta en marcha). -->
+        <meta-data
+            android:name="com.google.android.geo.API_KEY"
+            android:value="TU_API_KEY_DE_GOOGLE_MAPS" />
         <meta-data
             android:name="flutterEmbedding"
             android:value="2" />

@@ -32,8 +32,8 @@ void main() {
     await tester.pumpWidget(e.app);
     await tester.pumpAndSettle();
 
-    expect(find.text('Despachador: próximamente'), findsOneWidget);
-    final ctx = tester.element(find.text('Despachador: próximamente'));
+    expect(find.text('Sin asignar (0)'), findsOneWidget);
+    final ctx = tester.element(find.text('Sin asignar (0)'));
     expect(GoRouterState.of(ctx).matchedLocation, '/despachador');
   });
 
@@ -41,7 +41,7 @@ void main() {
     final e = Entorno(sesionDe(Rol.admin));
     await tester.pumpWidget(e.app);
     await tester.pumpAndSettle();
-    expect(find.text('Despachador: próximamente'), findsOneWidget);
+    expect(find.text('Sin asignar (0)'), findsOneWidget);
   });
 
   testWidgets('cuenta desactivada: «Cuenta desactivada» y Cerrar sesión', (
@@ -79,7 +79,7 @@ void main() {
     await tester.pumpWidget(e.app);
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Cerrar sesión'));
+    await tester.tap(find.byTooltip('Cerrar sesión'));
     await tester.pumpAndSettle();
     expect(e.eventos, ['alCerrarSesion', 'signOut']);
   });
