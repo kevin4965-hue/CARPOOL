@@ -1,0 +1,19 @@
+rules_version = '2';
+// Foto del conductor: solo el admin la escribe (JPG, máx. 2 MB); admin y
+// despachadores la leen. Lo demás queda negado.
+service firebase.storage {
+  match /b/{bucket}/o {
+    function rol() { return request.auth.token.get('rol', ''); }
+    function esAdmin() { return request.auth != null && rol() == 'admin'; }
+    function esDespachador() { return request.auth != null && rol() == 'despachador'; }
+
+    match /conductores/{archivo} {
+      allow read: if esAdmin() || esDespachador();
+      allow write: if esAdmin()
+        && archivo.matches('[A-Za-z0-9]+[.]jpg')
+        && request.resource.size <= 2 * 1024 * 1024
+        && request.resource.contentType.matches('image/.*');
+      allow delete: if esAdmin();
+    }
+  }
+}
