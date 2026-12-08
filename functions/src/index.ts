@@ -1,5 +1,5 @@
 import { initializeApp } from "firebase-admin/app";
-import { Timestamp } from "firebase-admin/firestore";
+import { getFirestore, Timestamp } from "firebase-admin/firestore";
 import { setGlobalOptions } from "firebase-functions/v2";
 import { onDocumentUpdated } from "firebase-functions/v2/firestore";
 import { calcularCobro } from "./cobro";
@@ -8,8 +8,26 @@ import type { EventoViaje, ViajeParaCobro } from "./tipos";
 initializeApp();
 setGlobalOptions({ region: "us-east1" });
 
-const aFecha = (t: unknown): Date | undefined =>
-  t instanceof Timestamp ? t.toDate() : undefined;
+function fechaObligatoria(t: unknown, campo: string): Date {
+  if (!(t instanceof Timestamp)) throw new Error(`El evento tiene ${campo} inválido`);
+  return t.toDate();
+}
+
+function fechaOpcional(t: unknown, campo: string): Date | undefined {
+  return t == null ? undefined : fechaObligatoria(t, campo);
+}
+
+/** Escribe solo si el viaje aún no tiene `cobro` ni `errorCobro` (protege ante entregas duplicadas). */
+async function escribirSiPendiente(
+  ref: FirebaseFirestore.DocumentReference,
+  datos: Record<string, unknown>,
+): Promise<void> {
+  await getFirestore().runTransaction(async (tx) => {
+    const actual = (await tx.get(ref)).data();
+    if (!actual || actual.cobro || actual.errorCobro) return;
+    tx.update(ref, datos);
+  });
+}
 
 /** Cuando el viaje pasa a `finalizado` y aún no tiene `cobro`, calcula cobro, líneas y revisar. */
 export const alFinalizarViaje = onDocumentUpdated("viajes/{id}", async (event) => {
@@ -21,13 +39,13 @@ export const alFinalizarViaje = onDocumentUpdated("viajes/{id}", async (event) =
 
   const ref = event.data!.after.ref;
   try {
-    const snap = await ref.collection("eventos").orderBy("telefonoAt").get();
+    const snap = await ref.collection("eventos").get();
     const eventos: EventoViaje[] = snap.docs.map((d) => {
       const e = d.data();
       return {
         estado: e.estado,
-        telefonoAt: aFecha(e.telefonoAt) ?? new Date(NaN),
-        servidorAt: aFecha(e.servidorAt),
+        telefonoAt: fechaObligatoria(e.telefonoAt, "telefonoAt"),
+        servidorAt: fechaOpcional(e.servidorAt, "servidorAt"),
       };
     });
     const viaje: ViajeParaCobro = {
@@ -41,9 +59,9 @@ export const alFinalizarViaje = onDocumentUpdated("viajes/{id}", async (event) =
       estudiantes: despues.estudiantes ?? [],
     };
     const { lineas, revisar, ...cobro } = calcularCobro(viaje);
-    await ref.update({ cobro, lineas, revisar });
+    await escribirSiPendiente(ref, { cobro, lineas, revisar });
   } catch (e) {
-    await ref.update({
+    await escribirSiPendiente(ref, {
       revisar: true,
       errorCobro: e instanceof Error ? e.message : String(e),
     });

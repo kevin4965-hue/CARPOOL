@@ -89,4 +89,15 @@ describe("alFinalizarViaje", { timeout: 30000 }, () => {
     expect(viaje.errorCobro).toMatch(/enCurso/);
     expect(viaje.cobro).toBeUndefined();
   });
+
+  it("un evento sin telefonoAt va por errorCobro y no escribe cobro", async () => {
+    const id = "v-sin-fecha";
+    await crearViaje(id);
+    await db.collection(`viajes/${id}/eventos`).add({ estado: "enCurso", autorUid: "u1" });
+    await db.doc(`viajes/${id}`).update({ estado: "finalizado" });
+    const viaje = await esperarCampo(id, "errorCobro");
+    expect(viaje.revisar).toBe(true);
+    expect(viaje.errorCobro).toMatch(/telefonoAt/);
+    expect(viaje.cobro).toBeUndefined();
+  });
 });
