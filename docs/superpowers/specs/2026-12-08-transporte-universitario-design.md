@@ -1,6 +1,6 @@
 # Diseño: app de transporte para estudiantes universitarios
 
-Fecha: 2026-12-08 · Estado: para aprobación
+Fecha: 2026-12-08 · Estado: aprobado por el dueño (2026-12-08)
 Nombre comercial de la app: **por definir** (lo decide el dueño del negocio). En el código se usa el nombre provisional `transporte_u`.
 
 ## 1. Intención
