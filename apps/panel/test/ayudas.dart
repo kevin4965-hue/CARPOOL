@@ -74,11 +74,12 @@ Widget panel(
   FirebaseFirestore db, {
   List<Override> extra = const [],
   DateTime? hoy,
+  Map<String, Lugar> lugares = const {},
 }) => ProviderScope(
   overrides: [
     sesionProvider.overrideWith((ref) => Stream.value(sesion)),
     firestoreProvider.overrideWithValue(db),
-    buscadorProvider.overrideWithValue(BuscadorFalso(const {})),
+    buscadorProvider.overrideWithValue(BuscadorFalso(lugares)),
     if (hoy != null) ahoraProvider.overrideWithValue(() => hoy),
     ...extra,
   ],
