@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { decidirAvisos } from "../src/avisos";
+import { debeReiniciarRecordatorio, decidirAvisos } from "../src/avisos";
 import { horaBogota } from "../src/tiempo";
 
 const t = new Date("2026-12-14T13:00:00Z");
@@ -26,6 +26,24 @@ describe("decidirAvisos", () => {
   });
   it("no avisa en estados terminados", () => {
     expect(decidirAvisos({ programadoPara: addMin(t, 10), estado: "cancelado", conductorId: "c1", avisos: {} }, t)).toEqual({ recordatorio: false, alerta15: false });
+  });
+});
+
+describe("debeReiniciarRecordatorio", () => {
+  const ya = { estado: "asignado", avisos: { recordatorio: true, alerta15: false } };
+  it("reasignar con el recordatorio ya enviado lo reinicia", () => {
+    expect(debeReiniciarRecordatorio({ ...ya, conductorId: "c1" }, { ...ya, conductorId: "c2" })).toBe(true);
+    expect(debeReiniciarRecordatorio({ ...ya, conductorId: null }, { ...ya, conductorId: "c2" })).toBe(true);
+  });
+  it("mismo conductor, sin conductor nuevo, sin recordatorio enviado o terminado: no", () => {
+    expect(debeReiniciarRecordatorio({ ...ya, conductorId: "c1" }, { ...ya, conductorId: "c1" })).toBe(false);
+    expect(debeReiniciarRecordatorio({ ...ya, conductorId: "c1" }, { ...ya, conductorId: null })).toBe(false);
+    expect(debeReiniciarRecordatorio({ conductorId: "c1" }, { estado: "asignado", conductorId: "c2", avisos: {} })).toBe(false);
+    expect(debeReiniciarRecordatorio({ ...ya, conductorId: "c1" }, { ...ya, estado: "cancelado", conductorId: "c2" })).toBe(false);
+  });
+  it("tras reiniciar, el nuevo conductor recibe el recordatorio", () => {
+    const v = { programadoPara: addMin(t, 20), estado: "asignado", conductorId: "c2", avisos: { recordatorio: false, alerta15: false } };
+    expect(decidirAvisos(v, t).recordatorio).toBe(true);
   });
 });
 

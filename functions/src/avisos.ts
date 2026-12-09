@@ -57,6 +57,22 @@ export async function avisarAsignacion(
   });
 }
 
+/**
+ * Al cambiar de conductor, el recordatorio de 30 min ya enviado era para el
+ * anterior: se reinicia para que el nuevo también lo reciba.
+ */
+export function debeReiniciarRecordatorio(
+  antes: FirebaseFirestore.DocumentData,
+  despues: FirebaseFirestore.DocumentData,
+): boolean {
+  return (
+    !!despues.conductorId &&
+    (antes.conductorId ?? null) !== despues.conductorId &&
+    despues.avisos?.recordatorio === true &&
+    !TERMINADOS.has(despues.estado)
+  );
+}
+
 async function destinatariosAlerta(universidadId: string): Promise<string[]> {
   const db = getFirestore();
   const [desp, adm] = await Promise.all([
@@ -125,6 +141,9 @@ export const alAsignar = onDocumentUpdated("viajes/{id}", async (event) => {
   const antes = event.data?.before.data();
   const despues = event.data?.after.data();
   if (!antes || !despues) return;
+  if (debeReiniciarRecordatorio(antes, despues)) {
+    await event.data!.after.ref.update({ "avisos.recordatorio": false });
+  }
   await avisarAsignacion(antes, despues, event.params.id);
 });
 

@@ -66,3 +66,20 @@ describe("revisarAvisosAhora", { timeout: 20000 }, () => {
     expect(f.llamadas.length).toBe(n);
   });
 });
+
+describe("alAsignar", { timeout: 30000 }, () => {
+  it("al reasignar reinicia avisos.recordatorio para el nuevo conductor", async () => {
+    await new Promise((r) => setTimeout(r, 1000));
+    await db.doc("viajes/reasig").set({
+      ...base, conductorId: "c1", avisos: { recordatorio: true, alerta15: false },
+    });
+    await db.doc("viajes/reasig").update({ conductorId: "c2", conductorNombre: "Otro" });
+    let avisos: any;
+    for (let i = 0; i < 40; i++) {
+      avisos = (await db.doc("viajes/reasig").get()).data()!.avisos;
+      if (avisos.recordatorio === false) break;
+      await new Promise((r) => setTimeout(r, 500));
+    }
+    expect(avisos).toEqual({ recordatorio: false, alerta15: false });
+  });
+});
