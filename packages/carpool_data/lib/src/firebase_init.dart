@@ -5,12 +5,12 @@ import 'package:firebase_core/firebase_core.dart';
 
 const regionFunctions = 'us-east1';
 
-/// Inicializa Firebase con las [options] generadas en cada app
-/// (`firebase_options.dart` está ignorado por git). Con [usarEmulador] conecta
-/// Auth (9099), Firestore (8080) y Functions (5001) a [host]
-/// (en el emulador de Android hay que pasar `10.0.2.2`).
+/// Inicializa Firebase con las [options] de cada app (`null` = configuración
+/// nativa: `google-services.json` / `GoogleService-Info.plist`). Con
+/// [usarEmulador] conecta Auth (9099), Firestore (8080) y Functions (5001) a
+/// [host] (en el emulador de Android hay que pasar `10.0.2.2`).
 Future<void> iniciarFirebase(
-  FirebaseOptions options, {
+  FirebaseOptions? options, {
   bool usarEmulador = const bool.fromEnvironment('USAR_EMULADOR'),
   String host = 'localhost',
 }) async {

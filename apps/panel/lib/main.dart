@@ -8,7 +8,7 @@ import 'opciones.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await iniciarFirebase(opcionesFirebase(), usarEmulador: usarEmulador);
+  await iniciarFirebase(await opcionesFirebase(), usarEmulador: usarEmulador);
   if (usarEmulador) {
     await FirebaseStorage.instance.useStorageEmulator('localhost', 9199);
   }

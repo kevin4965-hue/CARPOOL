@@ -22,13 +22,15 @@ Fase 1 (panel de despacho + app del conductor) implementada; falta el despliegue
 dart pub get                          # resuelve el workspace (raíz)
 dart test packages/carpool_core       # pruebas del dominio (Dart puro)
 flutter analyze                       # análisis estático
+(cd packages/carpool_data && flutter test)  # y lo mismo en apps/panel y apps/movil
 
 npm ci --prefix functions             # instala Functions
 npm run build --prefix functions      # compila TypeScript
 npm test --prefix functions           # pruebas unitarias (sin emuladores)
-npm run test:emulador --prefix functions  # pruebas de reglas/triggers con emuladores
+npm run test:emulador --prefix functions  # pruebas de reglas (Firestore y Storage) y triggers con emuladores
+npm run test:reglas-storage --prefix functions  # solo las reglas de Storage
 
-firebase emulators:start              # Auth 9099, Firestore 8080, Functions 5001, Hosting 5000, UI
+firebase emulators:start              # Auth 9099, Firestore 8080, Functions 5001, Storage 9199, Hosting 5000, UI
 ```
 
 El proyecto local usa el id `demo-carpool` (modo demo de los emuladores, sin proyecto en la nube).
@@ -49,7 +51,7 @@ Nota Windows: si la ruta del usuario tiene espacios o tildes, el emulador de Fir
 
 ## Pruebas y emuladores
 
-Los comandos de «Cómo correrlo» cubren todo: `dart test packages/carpool_core`, `flutter analyze`, `npm test --prefix functions` y `npm run test:emulador --prefix functions`. Los emuladores (`firebase emulators:start`) usan el proyecto `demo-carpool`.
+Los comandos de «Cómo correrlo» cubren todo: `dart test packages/carpool_core`, `flutter test` en `packages/carpool_data`, `apps/panel` y `apps/movil`, `flutter analyze`, `npm test --prefix functions` y `npm run test:emulador --prefix functions`. La CI (`.github/workflows/ci.yml`) corre lo mismo con Flutter 3.50.2. Los emuladores (`firebase emulators:start`) usan el proyecto `demo-carpool`.
 
 ## Configurar Firebase en las apps (`flutterfire configure`)
 
@@ -60,17 +62,23 @@ cd apps/panel && flutterfire configure --project=<ID_DEL_PROYECTO> --platforms=w
 cd apps/movil && flutterfire configure --project=<ID_DEL_PROYECTO> --platforms=android,ios --android-package-name=co.transporteu.movil
 ```
 
-Archivos generados que **no se suben** (están en `.gitignore`): `**/firebase_options.dart`, `**/google-services.json` y `**/GoogleService-Info.plist`. Quien clone el repositorio debe volver a correr el comando. Nunca se suben claves de servicio ni `.env` (van en `.secrets/`, también ignorado).
+No hay que editar código después: sin `--dart-define=USAR_EMULADOR=true` las apps toman la configuración real solas.
+
+- **Panel (web):** al arrancar lee `/__/firebase/init.json`, que Firebase Hosting sirve con la configuración de la app web del proyecto (`apps/panel/lib/opciones.dart`). Basta con que el proyecto tenga una app web registrada (el primer comando la crea) y que el panel se sirva desde Hosting.
+- **App móvil:** inicializa Firebase con la configuración nativa que genera el segundo comando: `apps/movil/android/app/google-services.json` y `apps/movil/ios/Runner/GoogleService-Info.plist` (`apps/movil/lib/opciones.dart`). En Android, `flutterfire configure` también agrega el plugin de Gradle `com.google.gms.google-services`; comprobar que `apps/movil/android/settings.gradle.kts` y `apps/movil/android/app/build.gradle.kts` lo declaren y, si no, agregarlo (`id("com.google.gms.google-services")`).
+
+Archivos generados que **no se suben** (están en `.gitignore`): `**/firebase_options.dart` (las apps no lo usan), `**/google-services.json` y `**/GoogleService-Info.plist`. Quien clone el repositorio debe volver a correr el comando. Nunca se suben claves de servicio ni `.env` (van en `.secrets/`, también ignorado).
 
 ## Despliegue
 
 Se hace una sola vez, en este orden, con `firebase-tools` y `gcloud` ya autenticados y el proyecto en el plan Blaze.
 
-1. **Servidor** (reglas, índices y funciones):
+1. **Servidor** (reglas e índices de Firestore, reglas de Storage y funciones). Antes, activar Storage en la consola (Storage → Comenzar) para que exista el bucket:
    ```bash
-   firebase deploy --only firestore:rules,firestore:indexes,functions
+   firebase deploy --only firestore,storage,functions
    ```
-   Debe terminar con «Deploy complete!» y listar estas funciones: `alFinalizarViaje`, `crearUsuario`, `cambiarActivo`, `generarViajesNocturno`, `alCambiarHorario`, `revisarAvisos`, `alAsignar` y `alCrearViajeAPedido`.
+   Las reglas de Storage consultan `usuarios/{uid}` en Firestore (regla entre servicios); en el primer despliegue la CLI pide autorizar a Storage a leer Firestore: responder que sí.
+   Debe terminar con «Deploy complete!» y listar estas funciones: `alFinalizarViaje`, `crearUsuario`, `cambiarActivo`, `cambiarUniversidades`, `generarViajesNocturno`, `alCambiarHorario`, `revisarAvisos`, `alAsignar` y `alCrearViajeAPedido`.
 2. **TTL y respaldos** (una sola vez):
    ```bash
    gcloud firestore fields ttls update expiraEn --collection-group=recorrido --enable-ttl
@@ -89,7 +97,7 @@ Se hace una sola vez, en este orden, con `firebase-tools` y `gcloud` ya autentic
    cd ../..
    firebase deploy --only hosting
    ```
-   Resultado esperado: `https://<ID_DEL_PROYECTO>.web.app` con la pantalla de acceso. `firebase.json` sirve `apps/panel/build/web` y reescribe todas las rutas a `/index.html`.
+   Resultado esperado: `https://<ID_DEL_PROYECTO>.web.app` con la pantalla de acceso. `firebase.json` sirve `apps/panel/build/web` y reescribe todas las rutas a `/index.html`; la configuración de Firebase la toma de `/__/firebase/init.json` del mismo Hosting.
 
 ## Android: compilar e instalar en el Galaxy A07
 
@@ -134,7 +142,7 @@ Ninguna clave real está en el repositorio; estos son los lugares donde hay que 
 | `flutter build web ... --dart-define=MAPS_KEY=...` | La misma clave (la lee `apps/panel/lib/comun/datos.dart` para el autocompletado de direcciones con Places) |
 | `apps/movil/android/app/src/main/AndroidManifest.xml` | `<meta-data android:name="com.google.android.geo.API_KEY">` |
 | `apps/movil/ios/Runner/AppDelegate.swift` | `GMSServices.provideAPIKey("...")` |
-| `firebase_options.dart`, `google-services.json`, `GoogleService-Info.plist` | Los genera `flutterfire configure` |
+| `google-services.json`, `GoogleService-Info.plist` | Los genera `flutterfire configure` (el panel no necesita archivo: lee la configuración de Hosting) |
 
 **APIs de Google a habilitar** en el proyecto de Google Cloud: Maps JavaScript API, Places API, Maps SDK for Android y Maps SDK for iOS. **Restringir cada clave:** la del panel por referente HTTP (`https://<ID_DEL_PROYECTO>.web.app/*` y el dominio propio, si lo hay); la de Android por nombre de paquete `co.transporteu.movil` y huella SHA-1; la de iOS por identificador de paquete `co.transporteu.movil`. Se recomienda una clave por plataforma.
 
