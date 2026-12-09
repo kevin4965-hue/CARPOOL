@@ -2,6 +2,7 @@ import { initializeApp, getApps } from "firebase-admin/app";
 import { getFirestore } from "firebase-admin/firestore";
 import { beforeAll, describe, expect, it } from "vitest";
 import { diaSemanaIso, fechaBogota, sumarDias } from "../src/tiempo";
+import { replanearHorario } from "../src/viajesFijos";
 
 process.env.FIRESTORE_EMULATOR_HOST ??= "127.0.0.1:8080";
 if (getApps().length === 0) initializeApp({ projectId: "demo-carpool" });
@@ -48,5 +49,27 @@ describe("alCambiarHorario", { timeout: 90000 }, () => {
     expect(v.estudiantes).toEqual([
       { id: "e1", nombre: "Ana", telefono: "300", notas: "n", plan: "semestral", planHasta: "2027-06-30", metodoPagoHabitual: "efectivo" },
     ]);
+  });
+
+  it("el planificador quita a los estudiantes desactivados de los viajes intactos", async () => {
+    await db.doc("conductores/c1").set({ nombre: "Pedro", activo: true, universidades: ["u1"] });
+    await db.doc("estudiantes/ea1").set({ universidadId: "u1", nombre: "Uno", plan: "porViaje", activo: true });
+    await db.doc("estudiantes/ea2").set({ universidadId: "u1", nombre: "Dos", plan: "porViaje", activo: true });
+    const datos = {
+      universidadId: "u1", estudianteIds: ["ea1", "ea2"], dias: [1, 2, 3, 4, 5, 6, 7], horaRecogida: "23:59",
+      origen: lugar("casa"), destino: lugar("uni"), conductorId: "c1",
+      desde: "2020-01-01", hasta: "2099-12-31", tarifaTrayecto: 8000, pausado: false,
+    };
+    const ahora = new Date();
+    const plan1 = await replanearHorario("hInact", datos, ahora);
+    expect(plan1.crear.length).toBeGreaterThan(0);
+    const id = plan1.crear[0].id;
+    expect((await db.doc(`viajes/${id}`).get()).data()!.estudianteIds).toEqual(["ea1", "ea2"]);
+
+    await db.doc("estudiantes/ea2").update({ activo: false });
+    await replanearHorario("hInact", datos, ahora);
+    const v = (await db.doc(`viajes/${id}`).get()).data()!;
+    expect(v.estudianteIds).toEqual(["ea1"]);
+    expect(v.estudiantes.map((e: { id: string }) => e.id)).toEqual(["ea1"]);
   });
 });

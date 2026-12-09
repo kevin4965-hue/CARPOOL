@@ -3,6 +3,7 @@ import { getFirestore, Timestamp } from "firebase-admin/firestore";
 import { setGlobalOptions } from "firebase-functions/v2";
 import { onDocumentUpdated } from "firebase-functions/v2/firestore";
 import { calcularCobro } from "./cobro";
+import { conPlanesVigentes } from "./planesVigentes";
 import type { EventoViaje, ViajeParaCobro } from "./tipos";
 
 initializeApp();
@@ -56,7 +57,11 @@ export const alFinalizarViaje = onDocumentUpdated("viajes/{id}", async (event) =
       minutosPactados: despues.tarifa?.minutosPactados,
       tarifaFija: despues.tarifaFija,
       eventos,
-      estudiantes: despues.estudiantes ?? [],
+      // Plan y vencimiento vigentes al finalizar, no los de la instantánea.
+      estudiantes: await conPlanesVigentes(despues.estudiantes ?? [], async (id) => {
+        const s = await getFirestore().doc(`estudiantes/${id}`).get();
+        return s.exists ? s.data()! : null;
+      }),
     };
     const { lineas, revisar, ...cobro } = calcularCobro(viaje);
     await escribirSiPendiente(ref, { cobro, lineas, revisar });

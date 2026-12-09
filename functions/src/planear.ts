@@ -79,7 +79,8 @@ export function planearViajes(
   const deseados = new Set<string>();
 
   for (const h of horarios) {
-    if (h.pausado) continue;
+    // Sin estudiantes vigentes no hay a quién llevar: sus viajes intactos se cancelan.
+    if (h.pausado || h.estudianteIds.length === 0) continue;
     for (let i = 0; i < dias; i++) {
       const fecha = sumarDias(hoy, i);
       if (fecha < h.desde || fecha > h.hasta) continue;

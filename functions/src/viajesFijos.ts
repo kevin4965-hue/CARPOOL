@@ -43,70 +43,80 @@ function aExistente(id: string, d: Datos): ViajeExistente {
   };
 }
 
-type CacheEst = Map<string, Promise<Datos | null>>;
-type CacheCond = Map<string, Promise<string | undefined>>;
+/** Documentos leídos durante una corrida, por ruta (`null` = no existe). */
+export type CacheDocs = Map<string, Promise<Datos | null>>;
 
-async function instantaneaEstudiantes(ids: string[], cache: CacheEst): Promise<Datos[]> {
-  const db = getFirestore();
-  const lista = await Promise.all(
-    ids.map((id) => {
-      if (!cache.has(id)) {
-        cache.set(
-          id,
-          db.doc(`estudiantes/${id}`).get().then((s) => {
-            if (!s.exists) return null;
-            const e = s.data()!;
-            return {
-              id: s.id,
-              nombre: e.nombre ?? "",
-              telefono: e.telefono ?? "",
-              notas: e.notas ?? "",
-              plan: e.plan ?? "porViaje",
-              planHasta: e.planHasta ?? null,
-              metodoPagoHabitual: e.metodoPagoHabitual ?? null,
-            };
-          }),
-        );
-      }
-      return cache.get(id)!;
-    }),
-  );
-  return lista.filter((e): e is Datos => e !== null);
-}
-
-function nombreConductor(id: string | null | undefined, cache: CacheCond): Promise<string | undefined> {
-  if (!id) return Promise.resolve(undefined);
-  if (!cache.has(id)) {
+function leerDoc(ruta: string, cache: CacheDocs): Promise<Datos | null> {
+  if (!cache.has(ruta)) {
     cache.set(
-      id,
-      getFirestore().doc(`conductores/${id}`).get().then((s) => (s.exists ? (s.data()!.nombre as string | undefined) : undefined)),
+      ruta,
+      getFirestore().doc(ruta).get().then((s) => (s.exists ? s.data()! : null)),
     );
   }
-  return cache.get(id)!;
+  return cache.get(ruta)!;
+}
+
+/** Un estudiante entra en los viajes fijos si existe y no está desactivado. */
+function estudianteVigente(e: Datos | null): e is Datos {
+  return e !== null && e.activo !== false;
+}
+
+async function instantaneaEstudiantes(ids: string[], cache: CacheDocs): Promise<Datos[]> {
+  const lista = await Promise.all(ids.map((id) => leerDoc(`estudiantes/${id}`, cache)));
+  const res: Datos[] = [];
+  lista.forEach((e, i) => {
+    if (!estudianteVigente(e)) return;
+    res.push({
+      id: ids[i],
+      nombre: e.nombre ?? "",
+      telefono: e.telefono ?? "",
+      notas: e.notas ?? "",
+      plan: e.plan ?? "porViaje",
+      planHasta: e.planHasta ?? null,
+      metodoPagoHabitual: e.metodoPagoHabitual ?? null,
+    });
+  });
+  return res;
+}
+
+/**
+ * Ajusta el horario a los datos actuales antes de planear: quita los
+ * estudiantes desactivados o borrados (así también salen de los viajes ya
+ * generados).
+ */
+export async function vigenteParaPlanear(h: Horario, cache: CacheDocs): Promise<Horario> {
+  if (h.pausado) return h;
+  const docs = await Promise.all(h.estudianteIds.map((id) => leerDoc(`estudiantes/${id}`, cache)));
+  const estudianteIds = h.estudianteIds.filter((_, i) => estudianteVigente(docs[i]));
+  return { ...h, estudianteIds };
+}
+
+async function nombreConductor(id: string | null | undefined, cache: CacheDocs): Promise<string | undefined> {
+  if (!id) return undefined;
+  const c = await leerDoc(`conductores/${id}`, cache);
+  return c ? (c.nombre as string | undefined) : undefined;
 }
 
 /** Aplica el plan en lotes de a lo sumo 400 escrituras. */
-export async function aplicarPlan(plan: Plan): Promise<void> {
+export async function aplicarPlan(plan: Plan, cache: CacheDocs = new Map()): Promise<void> {
   const db = getFirestore();
   const ops: ((b: FirebaseFirestore.WriteBatch) => void)[] = [];
-  const cacheEst: CacheEst = new Map();
-  const cacheCond: CacheCond = new Map();
 
   for (const v of plan.crear) {
     const datos: Datos = {
       ...v,
-      estudiantes: await instantaneaEstudiantes(v.estudianteIds, cacheEst),
+      estudiantes: await instantaneaEstudiantes(v.estudianteIds, cache),
       paradas: [],
     };
-    const nombre = await nombreConductor(v.conductorId, cacheCond);
+    const nombre = await nombreConductor(v.conductorId, cache);
     if (nombre !== undefined) datos.conductorNombre = nombre;
     ops.push((b) => b.set(db.doc(`viajes/${v.id}`), datos));
   }
   for (const a of plan.actualizar) {
     const datos: Datos = { ...a.cambios };
-    if (a.cambios.estudianteIds) datos.estudiantes = await instantaneaEstudiantes(a.cambios.estudianteIds, cacheEst);
+    if (a.cambios.estudianteIds) datos.estudiantes = await instantaneaEstudiantes(a.cambios.estudianteIds, cache);
     if ("conductorId" in a.cambios) {
-      const nombre = await nombreConductor(a.cambios.conductorId, cacheCond);
+      const nombre = await nombreConductor(a.cambios.conductorId, cache);
       datos.conductorNombre = nombre ?? null;
     }
     ops.push((b) => b.update(db.doc(`viajes/${a.id}`), datos));
@@ -131,10 +141,11 @@ export async function replanearTodo(ahora: Date): Promise<Plan> {
     db.collection("horarios").get(),
     db.collection("viajes").where("fecha", ">=", hoy).where("fecha", "<=", hasta).get(),
   ]);
-  const horarios = hs.docs.map((d) => aHorario(d.id, d.data()));
+  const cache: CacheDocs = new Map();
+  const horarios = await Promise.all(hs.docs.map((d) => vigenteParaPlanear(aHorario(d.id, d.data()), cache)));
   const existentes = vs.docs.filter((d) => d.data().tipo === "fijo").map((d) => aExistente(d.id, d.data()));
   const plan = planearViajes(horarios, ahora, DIAS, existentes);
-  await aplicarPlan(plan);
+  await aplicarPlan(plan, cache);
   return plan;
 }
 
@@ -148,9 +159,10 @@ export async function replanearHorario(horarioId: string, datos: Datos | undefin
     .where("fecha", ">=", hoy)
     .get();
   const existentes = vs.docs.map((d) => aExistente(d.id, d.data()));
-  const horarios = datos ? [aHorario(horarioId, datos)] : [];
+  const cache: CacheDocs = new Map();
+  const horarios = datos ? [await vigenteParaPlanear(aHorario(horarioId, datos), cache)] : [];
   const plan = planearViajes(horarios, ahora, DIAS, existentes);
-  await aplicarPlan(plan);
+  await aplicarPlan(plan, cache);
   return plan;
 }
 

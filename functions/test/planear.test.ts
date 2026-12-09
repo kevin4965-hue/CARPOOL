@@ -71,6 +71,15 @@ describe("planearViajes", () => {
     expect(p.cancelar.sort()).toEqual(["h1_2026-12-15", "h1_2026-12-16"]);
     expect(p.crear).toEqual([]);
   });
+  it("sin estudiantes vigentes no genera viajes y cancela los intactos", () => {
+    const p = planearViajes([horario({ estudianteIds: [] })], AHORA, 7, [existente()]);
+    expect(p.crear).toEqual([]);
+    expect(p.cancelar).toEqual(["h1_2026-12-15"]);
+  });
+  it("quitar un estudiante actualiza estudianteIds de los viajes intactos", () => {
+    const p = planearViajes([horario({ estudianteIds: ["e2"] })], AHORA, 7, [existente({ estudianteIds: ["e1", "e2"] })]);
+    expect(p.actualizar.find((x) => x.id === "h1_2026-12-15")!.cambios).toEqual({ estudianteIds: ["e2"] });
+  });
   it("horario ausente (borrado) cancela sus viajes", () => {
     expect(planearViajes([], AHORA, 7, [existente()]).cancelar).toEqual(["h1_2026-12-15"]);
   });

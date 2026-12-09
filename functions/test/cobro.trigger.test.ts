@@ -25,7 +25,7 @@ async function crearViaje(id: string, extra: Record<string, unknown> = {}) {
     estado: "enCurso",
     tarifa: { valorHora: 60000, valorMinutoExtra: 1000, minutosPactados: 120 },
     estudiantes: [
-      { id: "e1", nombre: "A", telefono: "1", notas: "", plan: "porViaje", planHasta: null, metodoPagoHabitual: "efectivo" },
+      { id: "e-cobro-sin-doc", nombre: "A", telefono: "1", notas: "", plan: "porViaje", planHasta: null, metodoPagoHabitual: "efectivo" },
     ],
     ...extra,
   });
@@ -56,7 +56,7 @@ describe("alFinalizarViaje", { timeout: 30000 }, () => {
     const viaje = await esperarCampo(id, "cobro");
     expect(viaje.cobro.totalViaje).toBe(124000);
     expect(viaje.lineas).toEqual([
-      { estudianteId: "e1", plan: "porViaje", valor: 124000, metodo: "efectivo", estadoPago: "pendiente", ajustadoManual: false },
+      { estudianteId: "e-cobro-sin-doc", plan: "porViaje", valor: 124000, metodo: "efectivo", estadoPago: "pendiente", ajustadoManual: false },
     ]);
     expect(viaje.revisar).toBe(false);
 
@@ -66,6 +66,34 @@ describe("alFinalizarViaje", { timeout: 30000 }, () => {
     const despues = (await db.doc(`viajes/${id}`).get()).data()!;
     expect(despues.lineas[0].valor).toBe(1);
     expect(despues.lineas[0].ajustadoManual).toBe(true);
+  });
+
+  it("cobra con el plan vigente del estudiante, no con la instantánea del viaje", async () => {
+    // La instantánea (copiada al generar el viaje) dice porViaje; el estudiante renovó luego el semestral.
+    await db.doc("estudiantes/e-cobro-renovo").set({
+      universidadId: "u1", nombre: "R", plan: "semestral", planHasta: "2027-06-30", metodoPagoHabitual: "efectivo",
+    });
+    const id = "v-plan-vigente";
+    await crearViaje(id, {
+      servicio: "estudiantes",
+      tarifa: null,
+      tarifaFija: 8000,
+      estudiantes: [
+        { id: "e-cobro-renovo", nombre: "R", telefono: "1", notas: "", plan: "porViaje", planHasta: null, metodoPagoHabitual: "efectivo" },
+        { id: "e-cobro-sin-doc", nombre: "S", telefono: "2", notas: "", plan: "porViaje", planHasta: null, metodoPagoHabitual: "nequi" },
+      ],
+    });
+    await eventos(id, [
+      ["enCurso", "2026-12-14T12:00:00Z", "2026-12-14T12:00:00Z"],
+      ["finalizado", "2026-12-14T12:30:00Z", "2026-12-14T12:30:00Z"],
+    ]);
+    await db.doc(`viajes/${id}`).update({ estado: "finalizado" });
+    const viaje = await esperarCampo(id, "cobro");
+    expect(viaje.lineas).toEqual([
+      { estudianteId: "e-cobro-renovo", plan: "semestral", valor: 0, metodo: "semestral", estadoPago: "pagado", ajustadoManual: false },
+      // Sin documento: se usa la instantánea.
+      { estudianteId: "e-cobro-sin-doc", plan: "porViaje", valor: 8000, metodo: "nequi", estadoPago: "pendiente", ajustadoManual: false },
+    ]);
   });
 
   it("marca revisar si el reloj del teléfono difiere más de 120 s", async () => {
