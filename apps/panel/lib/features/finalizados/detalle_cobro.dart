@@ -155,11 +155,27 @@ class LineaEditable extends StatefulWidget {
 
 class _LineaEditableState extends State<LineaEditable> {
   late final _valor = TextEditingController(text: '${widget.linea.valor}');
+  final _foco = FocusNode();
   String? _error;
+
+  @override
+  void didUpdateWidget(LineaEditable anterior) {
+    super.didUpdateWidget(anterior);
+    // Llegó otro valor (otro ajuste, desde el stream): se muestra salvo que
+    // el usuario esté escribiendo uno distinto. Así «Guardar» no puede
+    // sobrescribir un ajuste más reciente con el valor viejo.
+    final previo = '${anterior.linea.valor}';
+    if (widget.linea.valor != anterior.linea.valor &&
+        (!_foco.hasFocus || _valor.text.trim() == previo)) {
+      _valor.text = '${widget.linea.valor}';
+      _error = null;
+    }
+  }
 
   @override
   void dispose() {
     _valor.dispose();
+    _foco.dispose();
     super.dispose();
   }
 
@@ -191,6 +207,7 @@ class _LineaEditableState extends State<LineaEditable> {
             width: 120,
             child: TextField(
               controller: _valor,
+              focusNode: _foco,
               keyboardType: TextInputType.number,
               decoration: InputDecoration(
                 labelText: 'Valor',

@@ -5,6 +5,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:panel/features/finalizados/detalle_cobro.dart';
 import 'package:panel/features/finalizados/finalizados_page.dart';
 
 import 'ayudas.dart';
@@ -233,5 +234,71 @@ void main() {
     expect(descargas.single.$1, endsWith('.csv'));
     expect(descargas.single.$2.startsWith('﻿'), isTrue);
     expect(descargas.single.$2, contains('Laura'));
+  });
+
+  group('LineaEditable con un valor nuevo desde el stream', () {
+    LineaCobro linea(int valor) => LineaCobro(
+      estudianteId: 'e1',
+      plan: Plan.porViaje,
+      valor: valor,
+      metodo: MetodoPago.efectivo,
+      estadoPago: EstadoPago.pendiente,
+    );
+
+    Future<ValueNotifier<LineaCobro>> montar(
+      WidgetTester tester,
+      List<int?> guardados,
+    ) async {
+      final actual = ValueNotifier(linea(62400));
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: ValueListenableBuilder<LineaCobro>(
+              valueListenable: actual,
+              builder: (_, l, _) => LineaEditable(
+                nombre: 'Laura',
+                linea: l,
+                alAjustar: ({valor, metodo, estadoPago}) async =>
+                    guardados.add(valor),
+              ),
+            ),
+          ),
+        ),
+      );
+      return actual;
+    }
+
+    testWidgets('sin editar, el campo toma el valor nuevo', (tester) async {
+      final guardados = <int?>[];
+      final actual = await montar(tester, guardados);
+      actual.value = linea(50000);
+      await tester.pump();
+      expect(find.widgetWithText(TextField, '50000'), findsOneWidget);
+      // Guardar no reescribe el valor viejo.
+      await tester.tap(find.byTooltip('Guardar valor'));
+      await tester.pump();
+      expect(guardados, [50000]);
+    });
+
+    testWidgets('con foco pero sin cambios, también se actualiza', (
+      tester,
+    ) async {
+      final actual = await montar(tester, []);
+      await tester.tap(find.byType(TextField));
+      await tester.pump();
+      actual.value = linea(50000);
+      await tester.pump();
+      expect(find.widgetWithText(TextField, '50000'), findsOneWidget);
+    });
+
+    testWidgets('mientras el usuario escribe otro valor, se respeta', (
+      tester,
+    ) async {
+      final actual = await montar(tester, []);
+      await tester.enterText(find.byType(TextField), '30000');
+      actual.value = linea(50000);
+      await tester.pump();
+      expect(find.widgetWithText(TextField, '30000'), findsOneWidget);
+    });
   });
 }
