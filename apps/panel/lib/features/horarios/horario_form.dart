@@ -13,6 +13,17 @@ final _reFecha = RegExp(r'^\d{4}-\d{2}-\d{2}$');
 const errorSinDias = 'Elige al menos un día';
 const errorVigencia = 'La fecha final no puede ser anterior a la inicial';
 
+const errorTarifa = 'Escribe un valor en pesos';
+const errorTarifaNegativa = 'La tarifa no puede ser negativa';
+
+/// Valida la tarifa por trayecto (pesos enteros, no negativa).
+String? validarTarifa(String? v) {
+  final n = int.tryParse((v ?? '').trim());
+  if (n == null) return errorTarifa;
+  if (n < 0) return errorTarifaNegativa;
+  return null;
+}
+
 /// Valida las reglas del horario; devuelve un mensaje o `null`.
 String? validarVigencia(List<int> dias, String desde, String hasta) {
   if (dias.isEmpty) return errorSinDias;
@@ -44,6 +55,12 @@ class _FormularioHorarioState extends ConsumerState<FormularioHorario> {
   late String? _conductor = widget.actual?.conductorId;
   bool _intento = false;
   bool _guardando = false;
+
+  /// El usuario escribió la tarifa: ya no se propone la de la universidad.
+  bool _tarifaTocada = false;
+
+  /// Universidad cuya tarifa por defecto ya se propuso.
+  String? _tarifaPropuestaDe;
   String? _error;
 
   @override
@@ -53,6 +70,19 @@ class _FormularioHorarioState extends ConsumerState<FormularioHorario> {
     _hasta.dispose();
     _tarifa.dispose();
     super.dispose();
+  }
+
+  /// Horario nuevo: propone `tarifas.estudiantes.trayectoPorDefecto` de la
+  /// universidad elegida mientras el usuario no haya escrito una tarifa.
+  void _proponerTarifa(Universidad? uni) {
+    if (widget.actual != null || uni == null || _tarifaTocada) return;
+    if (_tarifaPropuestaDe == uni.id) return;
+    _tarifaPropuestaDe = uni.id;
+    final valor = '${uni.tarifas.estudiantes.trayectoPorDefecto}';
+    // Fuera del build: cambiar el texto notifica al campo.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && !_tarifaTocada) _tarifa.text = valor;
+    });
   }
 
   String? _fecha(String? v) =>
@@ -147,6 +177,7 @@ class _FormularioHorarioState extends ConsumerState<FormularioHorario> {
     final unis = ref.watch(universidadesProvider).value ?? const [];
     _uniId ??= unis.length == 1 ? unis.first.id : null;
     final uni = unis.where((u) => u.id == _uniId).firstOrNull;
+    _proponerTarifa(uni);
     final todos = ref.watch(estudiantesProvider).value ?? const <Estudiante>[];
     final estudiantes = [
       for (final e in todos)
@@ -312,9 +343,8 @@ class _FormularioHorarioState extends ConsumerState<FormularioHorario> {
                   decoration: const InputDecoration(
                     labelText: 'Tarifa por trayecto (COP)',
                   ),
-                  validator: (v) => int.tryParse((v ?? '').trim()) == null
-                      ? 'Escribe un valor en pesos'
-                      : null,
+                  onChanged: (_) => _tarifaTocada = true,
+                  validator: validarTarifa,
                 ),
                 if (_error != null)
                   Padding(

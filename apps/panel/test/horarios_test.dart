@@ -233,4 +233,42 @@ void main() {
     await _irAHorarios(tester);
     expect(find.text('Cancelar viajes de ese día'), findsNothing);
   });
+
+  test('validarTarifa exige pesos enteros no negativos', () {
+    expect(validarTarifa(''), errorTarifa);
+    expect(validarTarifa('abc'), errorTarifa);
+    expect(validarTarifa('-1'), errorTarifaNegativa);
+    expect(validarTarifa('0'), isNull);
+    expect(validarTarifa(' 8000 '), isNull);
+  });
+
+  testWidgets(
+    'un horario nuevo propone la tarifa por defecto de la universidad',
+    (tester) async {
+      pantallaGrande(tester);
+      final db = await baseDatos();
+      await db.collection('universidades').doc('u1').update({
+        'tarifas.estudiantes.trayectoPorDefecto': 7500,
+      });
+      await tester.pumpWidget(panel(admin, db));
+      await tester.pumpAndSettle();
+      await _irAHorarios(tester);
+      await tester.tap(find.text('Nuevo horario'));
+      await tester.pumpAndSettle();
+      expect(
+        find.widgetWithText(TextFormField, 'Tarifa por trayecto (COP)'),
+        findsOneWidget,
+      );
+      expect(find.widgetWithText(TextFormField, '7500'), findsOneWidget);
+
+      // Un valor negativo se rechaza.
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Tarifa por trayecto (COP)'),
+        '-100',
+      );
+      await tester.tap(find.widgetWithText(FilledButton, 'Guardar'));
+      await tester.pumpAndSettle();
+      expect(find.text(errorTarifaNegativa), findsOneWidget);
+    },
+  );
 }
