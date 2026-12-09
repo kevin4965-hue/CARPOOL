@@ -1,4 +1,6 @@
 // ignore_for_file: subtype_of_sealed_class
+import 'dart:async';
+
 import 'package:carpool_core/carpool_core.dart';
 import 'package:carpool_data/carpool_data.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -41,6 +43,42 @@ void main() {
     expect(await repo.enVivo(null).first, isEmpty);
   });
 
+  test(
+      'sin confirmación de ubicaciones, cada publicación emite igual su punto '
+      'de recorrido', () async {
+    final db = FakeFirebaseFirestore();
+    await db.collection('conductores').doc('c1').set({
+      'universidades': ['u1'],
+    });
+    final ahora = DateTime.utc(2026, 12, 10, 12);
+    final repo = _UbicacionSinAck(db, ahora: () => ahora);
+    final pendientes = <Future<void>>[];
+    for (var i = 0; i < 3; i++) {
+      pendientes.add(repo.publicar(
+          Ubicacion(
+              conductorId: 'c1',
+              lat: 4.6 + i,
+              lng: -74.0,
+              velocidad: 8,
+              at: ahora.add(Duration(seconds: 15 * i))),
+          viajeId: 'v1'));
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    expect(repo.escrituras, 3);
+    final r = await db.collection('viajes/v1/recorrido').get();
+    expect(r.docs, hasLength(3));
+    for (final d in r.docs) {
+      expect(d.data().keys.toSet(), {'lat', 'lng', 'at', 'expiraEn'});
+    }
+    // Ninguna publicación terminó: siguen esperando la confirmación.
+    var terminadas = 0;
+    for (final f in pendientes) {
+      unawaited(f.then((_) => terminadas++));
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    expect(terminadas, 0);
+  });
+
   test('permission-denied: relee las universidades del conductor y reintenta',
       () async {
     final db = _DenegaUnaVez();
@@ -61,6 +99,18 @@ void main() {
     final d = (await db.collection('ubicaciones').doc('c1').get()).data()!;
     expect(d['universidades'], ['u2']);
   });
+}
+
+/// `ubicaciones/{uid}` nunca se confirma (sin red).
+class _UbicacionSinAck extends UbicacionesRepo {
+  _UbicacionSinAck(super.db, {super.ahora});
+  int escrituras = 0;
+
+  @override
+  Future<void> escribirUbicacion(Ubicacion u, List<String> unis) {
+    escrituras++;
+    return Completer<void>().future;
+  }
 }
 
 /// Niega con permission-denied el primer `set` de `ubicaciones/*` y los que se

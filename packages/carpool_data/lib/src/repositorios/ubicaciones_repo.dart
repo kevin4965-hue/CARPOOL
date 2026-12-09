@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:carpool_core/carpool_core.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter/foundation.dart' show protected, visibleForTesting;
 
 import '../mapeo.dart';
 
@@ -28,7 +31,11 @@ class UbicacionesRepo {
     ];
   }
 
-  Future<void> _escribirUbicacion(Ubicacion u, List<String> unis) =>
+  /// Escribe `ubicaciones/{conductorId}` con las claves exactas que exigen
+  /// las reglas.
+  @protected
+  @visibleForTesting
+  Future<void> escribirUbicacion(Ubicacion u, List<String> unis) =>
       _db.collection('ubicaciones').doc(u.conductorId).set({
         'lat': u.lat,
         'lng': u.lng,
@@ -41,24 +48,40 @@ class UbicacionesRepo {
   /// un punto de recorrido con la hora del teléfono. Si las reglas niegan la
   /// escritura (p. ej. un admin cambió las universidades del conductor) se
   /// relee `conductores/{uid}` y se reintenta una vez.
+  ///
+  /// El punto de recorrido se emite sin esperar la confirmación de
+  /// `ubicaciones`: sin red esa confirmación no llega hasta recuperar la
+  /// señal, y el punto debe quedar encolado (con su `at` y `expiraEn` del
+  /// teléfono) igual. El `Future` devuelto termina cuando el servidor confirma
+  /// ambas escrituras; quien publica no debe bloquearse esperándolo.
   Future<void> publicar(Ubicacion u, {String? viajeId}) async {
-    try {
-      await _escribirUbicacion(u, await _unisDe(u.conductorId));
-    } on FirebaseException catch (e) {
-      if (e.code != 'permission-denied') rethrow;
-      await _escribirUbicacion(
-          u, await _unisDe(u.conductorId, refrescar: true));
-    }
+    final unis = await _unisDe(u.conductorId);
+    final ubicacion = Future.sync(() => escribirUbicacion(u, unis));
+    Future<void>? punto;
     if (viajeId != null) {
       // 89 días y no 90: la regla exige expiraEn <= hora del servidor + 91 días
       // y el reloj del teléfono puede estar adelantado hasta ~1 día.
-      await _db.collection('viajes').doc(viajeId).collection('recorrido').add({
-        'lat': u.lat,
-        'lng': u.lng,
-        'at': aTimestamp(u.at),
-        'expiraEn': aTimestamp(_ahora().add(const Duration(days: 89))),
-      });
+      punto = Future.sync(() => _db
+              .collection('viajes')
+              .doc(viajeId)
+              .collection('recorrido')
+              .add({
+            'lat': u.lat,
+            'lng': u.lng,
+            'at': aTimestamp(u.at),
+            'expiraEn': aTimestamp(_ahora().add(const Duration(days: 89))),
+          })).then<void>((_) {});
+      // Si `ubicacion` falla primero, el error de `punto` no queda sin manejar.
+      unawaited(punto.then<void>((_) {}, onError: (Object _) {}));
     }
+    try {
+      await ubicacion;
+    } on FirebaseException catch (e) {
+      if (e.code != 'permission-denied') rethrow;
+      await escribirUbicacion(
+          u, await _unisDe(u.conductorId, refrescar: true));
+    }
+    if (punto != null) await punto;
   }
 
   Future<void> borrar(String uid) =>

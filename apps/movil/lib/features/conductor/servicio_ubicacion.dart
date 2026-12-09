@@ -15,6 +15,11 @@ const estadosConRecorrido = {
   EstadoViaje.enEspera,
 };
 
+/// Aviso al conductor cuando el flujo del GPS da error.
+const avisoErrorGps =
+    'No se pudo leer tu ubicación. Revisa que el GPS esté activado y que la '
+    'app tenga permiso de ubicación.';
+
 /// Publica la ubicación del conductor mientras está en turno: cada 15 s en
 /// movimiento y cada 60 s detenido (`debeEnviarUbicacion`), siempre a través
 /// de `UbicacionesRepo.publicar`.
@@ -38,7 +43,21 @@ class ServicioUbicacion {
   StreamSubscription<List<Viaje>>? _viajesSub;
   String? _viajeId;
   DateTime? _ultimoEnvio;
-  Future<void>? _publicando;
+  String? _avisoGps;
+  final _avisos = StreamController<String?>.broadcast();
+
+  /// Mensaje para el conductor si el GPS falla; `null` cuando vuelve a
+  /// llegar una posición o fuera de turno. Empieza con el valor actual.
+  Stream<String?> get avisosGps async* {
+    yield _avisoGps;
+    yield* _avisos.stream;
+  }
+
+  void _avisar(String? aviso) {
+    if (aviso == _avisoGps) return;
+    _avisoGps = aviso;
+    _avisos.add(aviso);
+  }
 
   bool get activo => _posiciones != null;
 
@@ -59,15 +78,17 @@ class ServicioUbicacion {
               .firstOrNull;
         }, onError: (Object _) {});
     _posiciones = _fuente.posiciones().listen(
-      (p) => _alPosicion(uid, p),
-      onError: (Object _) {},
+      (p) {
+        _avisar(null);
+        _alPosicion(uid, p);
+      },
+      onError: (Object _) => _avisar(avisoErrorGps),
     );
   }
 
   void _alPosicion(String uid, Posicion p) {
-    // Una publicación a la vez: si la anterior no termina, se descarta esta.
     // Tras `detener` no se emite ninguna publicación nueva.
-    if (!activo || _publicando != null) return;
+    if (!activo) return;
     final ahora = _ahora();
     if (!debeEnviarUbicacion(
       ultimoEnvio: _ultimoEnvio,
@@ -76,25 +97,31 @@ class ServicioUbicacion {
     )) {
       return;
     }
-    _publicando = () async {
-      try {
-        await _ubicaciones.publicar(
-          Ubicacion(
-            conductorId: uid,
-            lat: p.lat,
-            lng: p.lng,
-            velocidad: p.velocidadMs,
-            at: ahora,
+    // No se espera la confirmación del servidor: sin red no llega hasta
+    // recuperar la señal, y esperarla descartaría las posiciones siguientes
+    // y su recorrido. Firestore encola las escrituras y las envía en orden.
+    _ultimoEnvio = ahora;
+    unawaited(
+      _ubicaciones
+          .publicar(
+            Ubicacion(
+              conductorId: uid,
+              lat: p.lat,
+              lng: p.lng,
+              velocidad: p.velocidadMs,
+              at: ahora,
+            ),
+            viajeId: _viajeId,
+          )
+          .then<void>(
+            (_) {},
+            onError: (Object _) {
+              // Rechazada (p. ej. reglas): se reintenta con la siguiente
+              // posición.
+              if (_ultimoEnvio == ahora) _ultimoEnvio = null;
+            },
           ),
-          viajeId: _viajeId,
-        );
-        _ultimoEnvio = ahora;
-      } catch (_) {
-        // Sin red o reglas: se reintenta con la siguiente posición.
-      } finally {
-        _publicando = null;
-      }
-    }();
+    );
   }
 
   /// Deja de escuchar y de emitir publicaciones nuevas. NO espera la
@@ -107,6 +134,7 @@ class ServicioUbicacion {
     final v = _viajesSub;
     _posiciones = null;
     _viajesSub = null;
+    _avisar(null);
     unawaited(p?.cancel() ?? Future<void>.value());
     unawaited(v?.cancel() ?? Future<void>.value());
   }
@@ -121,3 +149,8 @@ final servicioUbicacionProvider = Provider<ServicioUbicacion>((ref) {
   ref.onDispose(s.detener);
   return s;
 });
+
+/// Aviso del GPS para la pantalla del conductor (`null` = sin problemas).
+final avisoGpsProvider = StreamProvider.autoDispose<String?>(
+  (ref) => ref.watch(servicioUbicacionProvider).avisosGps,
+);

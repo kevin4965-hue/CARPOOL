@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:carpool_core/carpool_core.dart';
 import 'package:carpool_data/carpool_data.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter/foundation.dart' show ValueKey;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:movil/features/conductor/plataforma.dart';
 import 'package:movil/features/conductor/servicio_ubicacion.dart';
@@ -212,6 +213,75 @@ void main() {
       },
     );
 
+    test(
+      'sin red: una publicación sin confirmar no descarta las siguientes y '
+      'el recorrido sigue emitiéndose',
+      () async {
+        final e = Entorno(sesionDe(Rol.conductor));
+        await e.sembrarConductor();
+        final uid = e.sesionActual.uid;
+        var ahora = DateTime.utc(2026, 12, 10, 12);
+        await e.db
+            .collection('viajes')
+            .doc('v1')
+            .set(viajeDoc(uid, EstadoViaje.enCurso, ahora));
+        final ubic = _UbicacionSinAck(e.db, ahora: () => ahora);
+        final c = TurnoController(
+          uid: uid,
+          permisos: e.permisos,
+          conductores: ConductoresRepo(e.db),
+          ubicaciones: ubic,
+          servicio: ServicioUbicacion(
+            fuente: e.fuente,
+            ubicaciones: ubic,
+            viajes: ViajesRepo(e.db, e.auth),
+            ahora: () => ahora,
+          ),
+          esperaAck: const Duration(milliseconds: 50),
+        );
+        await c.entrar();
+        await pausa();
+        for (var i = 0; i < 4; i++) {
+          ahora = DateTime.utc(2026, 12, 10, 12, 0, 15 * i);
+          e.fuente.control.add(
+            Posicion(lat: 4.6, lng: -74.0, velocidadMs: 8, at: ahora),
+          );
+          await pausa();
+        }
+        expect(ubic.escrituras, 4);
+        final r = await e.db.collection('viajes/v1/recorrido').get();
+        expect(r.size, 4);
+        for (final d in r.docs) {
+          expect(d.data().keys.toSet(), {'lat', 'lng', 'at', 'expiraEn'});
+        }
+        await c.salir().timeout(const Duration(seconds: 2));
+      },
+    );
+
+    test('un error del GPS se avisa y se limpia con la siguiente posición', () async {
+      final e = Entorno(sesionDe(Rol.conductor));
+      await e.sembrarConductor();
+      final ubic = UbicacionesRepo(e.db);
+      final s = ServicioUbicacion(
+        fuente: e.fuente,
+        ubicaciones: ubic,
+        viajes: ViajesRepo(e.db, e.auth),
+      );
+      final avisos = <String?>[];
+      final sub = s.avisosGps.listen(avisos.add);
+      s.iniciar(e.sesionActual.uid);
+      await pausa();
+      e.fuente.control.addError(Exception('GPS apagado'));
+      await pausa();
+      e.fuente.control.add(
+        Posicion(lat: 4.6, lng: -74.0, velocidadMs: 0, at: DateTime.now()),
+      );
+      await pausa();
+      expect(avisos, [null, avisoErrorGps, null]);
+      await s.detener();
+      await sub.cancel();
+    });
+
     test('sin viaje activo no escribe recorrido', () async {
       final e = Entorno(sesionDe(Rol.conductor));
       await e.sembrarConductor();
@@ -262,6 +332,31 @@ void main() {
     },
   );
 
+  testWidgets('pantalla: en turno, un error del GPS se muestra al conductor', (
+    tester,
+  ) async {
+    final e = Entorno(sesionDe(Rol.conductor));
+    await e.sembrarConductor();
+    await tester.pumpWidget(e.app);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Entrar en turno'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('aviso-gps')), findsNothing);
+
+    e.fuente.control.addError(Exception('GPS apagado'));
+    await tester.pumpAndSettle();
+    expect(find.text(avisoErrorGps), findsOneWidget);
+
+    e.fuente.control.add(
+      Posicion(lat: 4.6, lng: -74.0, velocidadMs: 0, at: DateTime.now()),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('aviso-gps')), findsNothing);
+
+    await tester.tap(find.text('Salir de turno'));
+    await tester.pumpAndSettle();
+  });
+
   testWidgets('pantalla: entrar y salir de turno', (tester) async {
     final e = Entorno(sesionDe(Rol.conductor));
     await e.sembrarConductor();
@@ -279,6 +374,19 @@ void main() {
     expect(find.text('Entrar en turno'), findsOneWidget);
     expect(await enTurnoEnDb(e), isFalse);
   });
+}
+
+/// `ubicaciones/{uid}` nunca se confirma (sin red); el recorrido sí se
+/// escribe en la base falsa.
+class _UbicacionSinAck extends UbicacionesRepo {
+  _UbicacionSinAck(super.db, {super.ahora});
+  int escrituras = 0;
+
+  @override
+  Future<void> escribirUbicacion(Ubicacion u, List<String> unis) {
+    escrituras++;
+    return Completer<void>().future;
+  }
 }
 
 /// `publicar` y `borrar` nunca se confirman (sin red).

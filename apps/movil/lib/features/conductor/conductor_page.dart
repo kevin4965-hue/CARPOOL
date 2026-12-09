@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../acceso/cerrar_sesion.dart';
+import 'servicio_ubicacion.dart';
 import 'turno_controller.dart';
 
 /// Pantalla del conductor: turno y cierre de sesión. El viaje en curso llega
@@ -48,6 +49,7 @@ class _ConductorPageState extends ConsumerState<ConductorPage> {
       turno.reanudar();
     }
     final error = Theme.of(context).colorScheme.error;
+    final avisoGps = enTurno ? ref.watch(avisoGpsProvider).value : null;
     return Scaffold(
       appBar: AppBar(title: const Text('Mi turno')),
       body: SafeArea(
@@ -91,6 +93,20 @@ class _ConductorPageState extends ConsumerState<ConductorPage> {
                       : () => _ejecutar(turno.entrar),
                   child: const Text('Entrar en turno'),
                 ),
+              if (avisoGps != null) ...[
+                const SizedBox(height: 16),
+                Text(
+                  avisoGps,
+                  key: const ValueKey('aviso-gps'),
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: error),
+                ),
+                const SizedBox(height: 8),
+                OutlinedButton(
+                  onPressed: turno?.abrirAjustes,
+                  child: const Text('Ir a Ajustes'),
+                ),
+              ],
               if (_resultado == ResultadoTurno.permisoDenegado) ...[
                 const SizedBox(height: 16),
                 Text(
