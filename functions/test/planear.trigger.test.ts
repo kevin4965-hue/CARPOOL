@@ -2,7 +2,8 @@ import { initializeApp, getApps } from "firebase-admin/app";
 import { getFirestore } from "firebase-admin/firestore";
 import { beforeAll, describe, expect, it } from "vitest";
 import { diaSemanaIso, fechaBogota, sumarDias } from "../src/tiempo";
-import { replanearHorario } from "../src/viajesFijos";
+import { aplicarPlan, replanearHorario } from "../src/viajesFijos";
+import type { Plan, ViajeNuevo } from "../src/planear";
 
 process.env.FIRESTORE_EMULATOR_HOST ??= "127.0.0.1:8080";
 if (getApps().length === 0) initializeApp({ projectId: "demo-carpool" });
@@ -96,5 +97,27 @@ describe("alCambiarHorario", { timeout: 90000 }, () => {
     expect((await db.doc(`viajes/${id}`).get()).data()).toMatchObject({
       conductorId: null, conductorNombre: null, estado: "pendiente",
     });
+  });
+
+  it("aplicarPlan tolera carreras: no pisa un viaje ya creado ni aborta por uno borrado", async () => {
+    const base = (id: string): ViajeNuevo => ({
+      id, orgId: "principal", universidadId: "u1", servicio: "estudiantes", tipo: "fijo", horarioId: "hCarrera",
+      fecha: "2099-01-01", programadoPara: new Date("2099-01-01T12:00:00Z"), estudianteIds: [],
+      origen: lugar("casa"), destino: lugar("uni"), conductorId: null, estado: "pendiente", tarifaFija: 8000,
+      editadoManual: false, avisos: { recordatorio: false, alerta15: false }, revisar: false,
+    });
+    await db.doc("viajes/hCarrera_ya").set({ ...base("hCarrera_ya"), estado: "asignado", conductorId: "cX", marca: "concurrente" });
+    const plan: Plan = {
+      crear: [base("hCarrera_ya"), base("hCarrera_nuevo")],
+      actualizar: [{ id: "hCarrera_borrado1", cambios: { tarifaFija: 9000 } }],
+      cancelar: ["hCarrera_borrado2"],
+    };
+    await aplicarPlan(plan);
+    expect((await db.doc("viajes/hCarrera_ya").get()).data()).toMatchObject({
+      marca: "concurrente", estado: "asignado", conductorId: "cX",
+    });
+    expect((await db.doc("viajes/hCarrera_nuevo").get()).data()).toMatchObject({ estado: "pendiente", tarifaFija: 8000 });
+    expect((await db.doc("viajes/hCarrera_borrado1").get()).exists).toBe(false);
+    expect((await db.doc("viajes/hCarrera_borrado2").get()).exists).toBe(false);
   });
 });

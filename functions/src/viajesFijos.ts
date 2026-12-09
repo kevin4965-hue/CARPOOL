@@ -5,7 +5,6 @@ import { planearViajes, type Horario, type Plan, type ViajeExistente } from "./p
 import { fechaBogota, sumarDias } from "./tiempo";
 
 const DIAS = 7;
-const MAX_ESCRITURAS = 400;
 
 type Datos = FirebaseFirestore.DocumentData;
 
@@ -112,10 +111,21 @@ async function nombreConductor(id: string | null | undefined, cache: CacheDocs):
   return c ? (c.nombre as string | undefined) : undefined;
 }
 
-/** Aplica el plan en lotes de a lo sumo 400 escrituras. */
+// Códigos gRPC que se toleran por operación (carreras con otras escrituras).
+const YA_EXISTE = 6; // ALREADY_EXISTS
+const NO_EXISTE = 5; // NOT_FOUND
+
+/**
+ * Aplica el plan con un BulkWriter: cada escritura falla o se aplica sola, así
+ * una carrera no aborta el resto de la corrida.
+ * - Los viajes nuevos se escriben con `create`: si `alCambiarHorario` (o el job
+ *   nocturno) ya lo creó, no se sobrescribe.
+ * - Actualizar o cancelar un viaje borrado mientras tanto se ignora.
+ * Cualquier otro error se relanza al final, después de aplicar lo demás.
+ */
 export async function aplicarPlan(plan: Plan, cache: CacheDocs = new Map()): Promise<void> {
   const db = getFirestore();
-  const ops: ((b: FirebaseFirestore.WriteBatch) => void)[] = [];
+  const ops: ((w: FirebaseFirestore.BulkWriter) => Promise<unknown>)[] = [];
 
   for (const v of plan.crear) {
     const datos: Datos = {
@@ -125,7 +135,7 @@ export async function aplicarPlan(plan: Plan, cache: CacheDocs = new Map()): Pro
     };
     const nombre = await nombreConductor(v.conductorId, cache);
     if (nombre !== undefined) datos.conductorNombre = nombre;
-    ops.push((b) => b.set(db.doc(`viajes/${v.id}`), datos));
+    ops.push((w) => w.create(db.doc(`viajes/${v.id}`), datos).catch(tolerar(YA_EXISTE)));
   }
   for (const a of plan.actualizar) {
     const datos: Datos = { ...a.cambios };
@@ -134,16 +144,26 @@ export async function aplicarPlan(plan: Plan, cache: CacheDocs = new Map()): Pro
       const nombre = await nombreConductor(a.cambios.conductorId, cache);
       datos.conductorNombre = nombre ?? null;
     }
-    ops.push((b) => b.update(db.doc(`viajes/${a.id}`), datos));
+    ops.push((w) => w.update(db.doc(`viajes/${a.id}`), datos).catch(tolerar(NO_EXISTE)));
   }
   for (const id of plan.cancelar) {
-    ops.push((b) => b.update(db.doc(`viajes/${id}`), { estado: "cancelado" }));
+    ops.push((w) => w.update(db.doc(`viajes/${id}`), { estado: "cancelado" }).catch(tolerar(NO_EXISTE)));
   }
+  if (ops.length === 0) return;
 
-  for (let i = 0; i < ops.length; i += MAX_ESCRITURAS) {
-    const batch = db.batch();
-    for (const op of ops.slice(i, i + MAX_ESCRITURAS)) op(batch);
-    await batch.commit();
+  const errores: unknown[] = [];
+  function tolerar(codigo: number) {
+    return (e: unknown) => {
+      if ((e as { code?: unknown }).code !== codigo) errores.push(e);
+    };
+  }
+  const writer = db.bulkWriter();
+  const pendientes = ops.map((op) => op(writer));
+  await writer.close();
+  await Promise.all(pendientes);
+  if (errores.length > 0) {
+    console.error(`aplicarPlan: ${errores.length} escrituras fallaron`, errores);
+    throw errores[0];
   }
 }
 
