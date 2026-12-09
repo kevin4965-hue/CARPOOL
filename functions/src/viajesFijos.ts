@@ -79,16 +79,31 @@ async function instantaneaEstudiantes(ids: string[], cache: CacheDocs): Promise<
   return res;
 }
 
+/** El conductor existe, está activo y opera en la universidad. */
+function conductorOperaEn(c: Datos | null, universidadId: string): boolean {
+  return (
+    c !== null &&
+    c.activo !== false &&
+    Array.isArray(c.universidades) &&
+    c.universidades.includes(universidadId)
+  );
+}
+
 /**
  * Ajusta el horario a los datos actuales antes de planear: quita los
  * estudiantes desactivados o borrados (así también salen de los viajes ya
- * generados).
+ * generados) y, si el conductor habitual está desactivado o ya no opera en la
+ * universidad, planea sin conductor (los viajes quedan `pendiente`).
  */
 export async function vigenteParaPlanear(h: Horario, cache: CacheDocs): Promise<Horario> {
   if (h.pausado) return h;
-  const docs = await Promise.all(h.estudianteIds.map((id) => leerDoc(`estudiantes/${id}`, cache)));
+  const [docs, conductor] = await Promise.all([
+    Promise.all(h.estudianteIds.map((id) => leerDoc(`estudiantes/${id}`, cache))),
+    h.conductorId ? leerDoc(`conductores/${h.conductorId}`, cache) : Promise.resolve(null),
+  ]);
   const estudianteIds = h.estudianteIds.filter((_, i) => estudianteVigente(docs[i]));
-  return { ...h, estudianteIds };
+  const conductorId = h.conductorId && conductorOperaEn(conductor, h.universidadId) ? h.conductorId : null;
+  return { ...h, estudianteIds, conductorId };
 }
 
 async function nombreConductor(id: string | null | undefined, cache: CacheDocs): Promise<string | undefined> {

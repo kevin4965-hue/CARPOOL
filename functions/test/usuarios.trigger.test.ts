@@ -101,6 +101,17 @@ describe("callables de usuarios", { timeout: 60000 }, () => {
     expect((await db.doc(`conductores/${uid}`).get()).data()!.activo).toBe(true);
   });
 
+  it("desactivar a un conductor lo quita de sus horarios", async () => {
+    const r = await llamar("crearUsuario", admin, nuevo({ email: "cond-hor@test.co" }));
+    const uid = r.body.result.uid as string;
+    await db.doc("horarios/hDesact").set({ universidadId: "uni1", estudianteIds: [], dias: [1], conductorId: uid, pausado: true });
+    await db.doc("horarios/hOtro").set({ universidadId: "uni1", estudianteIds: [], dias: [1], conductorId: "otro", pausado: true });
+    const d = await llamar("cambiarActivo", admin, { uid, activo: false });
+    expect(d.body.result).toEqual({ ok: true });
+    expect((await db.doc("horarios/hDesact").get()).data()!.conductorId).toBeNull();
+    expect((await db.doc("horarios/hOtro").get()).data()!.conductorId).toBe("otro");
+  });
+
   it("cambiarActivo lo rechaza un despachador", async () => {
     const r = await llamar("cambiarActivo", despachador, { uid: "x", activo: false });
     expect(r.body.error.status).toBe("PERMISSION_DENIED");

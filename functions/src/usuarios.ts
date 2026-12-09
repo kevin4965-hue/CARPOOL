@@ -103,6 +103,20 @@ export const crearUsuario = onCall(async (request) => {
   return crearUsuarioLogica((request.data ?? {}) as Record<string, unknown>);
 });
 
+/**
+ * Quita al conductor desactivado de los horarios donde es el conductor
+ * habitual; `alCambiarHorario` deja entonces sus viajes futuros intactos en
+ * `pendiente` para reasignarlos.
+ */
+async function quitarDeHorarios(db: FirebaseFirestore.Firestore, uid: string): Promise<void> {
+  const hs = await db.collection("horarios").where("conductorId", "==", uid).get();
+  for (let i = 0; i < hs.docs.length; i += 400) {
+    const batch = db.batch();
+    for (const d of hs.docs.slice(i, i + 400)) batch.update(d.ref, { conductorId: null });
+    await batch.commit();
+  }
+}
+
 export const cambiarActivo = onCall(async (request) => {
   exigirAdmin(request);
   const { uid, activo } = (request.data ?? {}) as { uid?: unknown; activo?: unknown };
@@ -127,7 +141,10 @@ export const cambiarActivo = onCall(async (request) => {
   if (!activo) cambios.tokens = [];
   await usuarioRef.update(cambios);
   const cond = db.doc(`conductores/${uid}`);
-  if ((await cond.get()).exists) await cond.update({ activo });
+  if ((await cond.get()).exists) {
+    await cond.update({ activo });
+    if (!activo) await quitarDeHorarios(db, uid);
+  }
   if (!activo) await auth.revokeRefreshTokens(uid);
   try {
     await auth.updateUser(uid, { disabled: !activo });

@@ -244,6 +244,19 @@ describe("aislamiento por universidad (despachador)", () => {
     await assertFails(setDoc(doc(db, "viajes", id("crearU2cond")), viaje(U1, COND_U2, "asignado")));
   });
 
+  it("horarios: el conductor habitual debe operar en la universidad del horario", async () => {
+    const db = como(DESP1);
+    const horario = (conductorId: string | null) => ({ universidadId: U1, dias: [1], estudianteIds: [], conductorId });
+    await assertSucceeds(setDoc(doc(db, "horarios", id("horSin")), horario(null)));
+    await assertSucceeds(setDoc(doc(db, "horarios", id("horA")), horario(COND_A)));
+    await assertFails(setDoc(doc(db, "horarios", id("horU2")), horario(COND_U2)));
+    await assertFails(setDoc(doc(db, "horarios", id("horFantasma")), horario(id("noExiste"))));
+    await assertFails(updateDoc(doc(db, "horarios", id("horA")), { conductorId: COND_U2 }));
+    await assertSucceeds(updateDoc(doc(db, "horarios", id("horA")), { conductorId: COND_B }));
+    await assertSucceeds(updateDoc(doc(db, "horarios", id("horA")), { dias: [1, 2] }));
+    await assertSucceeds(updateDoc(doc(db, "horarios", id("horA")), { conductorId: null }));
+  });
+
   it("el despachador de U1 no lee eventos ni recorrido de un viaje de U2", async () => {
     const vid = await sembrarViaje("subU2", U2, COND_U2, "enCurso");
     await env.withSecurityRulesDisabled(async (ctx) => {

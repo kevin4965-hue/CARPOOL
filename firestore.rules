@@ -58,7 +58,7 @@ service cloud.firestore {
         && deMisUnis(request.resource.data.universidadId));
     }
 
-    // Al asignar o cambiar el conductor de un viaje, el conductor debe operar en la
+    // Al asignar o cambiar el conductor de un viaje u horario, el conductor debe operar en la
     // universidad del viaje (sus datos y los de los estudiantes no salen de ella).
     function conductorDeLaUni() {
       let c = request.resource.data.get('conductorId', null);
@@ -91,10 +91,11 @@ service cloud.firestore {
       allow update: if editaEnSuUni();
     }
 
+    // El conductor habitual (si lo hay) debe operar en la universidad del horario.
     match /horarios/{horarioId} {
       allow read, delete: if leeDeSuUni();
-      allow create: if creaEnSuUni();
-      allow update: if editaEnSuUni();
+      allow create: if creaEnSuUni() && conductorDeLaUni();
+      allow update: if editaEnSuUni() && conductorDeLaUni();
     }
 
     // ---------- viajes ----------
