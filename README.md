@@ -6,7 +6,7 @@ App de transporte para estudiantes universitarios: reservas con horarios fijos, 
 
 ## Estado
 
-En diseño. El documento de diseño está en [docs/superpowers/specs/2026-12-08-transporte-universitario-design.md](docs/superpowers/specs/2026-12-08-transporte-universitario-design.md).
+Fase 1 (panel de despacho + app del conductor) implementada; falta el despliegue (ver «Despliegue»). El documento de diseño está en [docs/superpowers/specs/2026-12-08-transporte-universitario-design.md](docs/superpowers/specs/2026-12-08-transporte-universitario-design.md).
 
 ## Fases
 
@@ -34,3 +34,112 @@ firebase emulators:start              # Auth 9099, Firestore 8080, Functions 500
 El proyecto local usa el id `demo-carpool` (modo demo de los emuladores, sin proyecto en la nube).
 
 Nota Windows: si la ruta del usuario tiene espacios o tildes, el emulador de Firestore (Java) puede fallar con `Invalid argument: connect`; define `TEMP` y `TMP` en una ruta simple (p. ej. `C:\Users\Public\gradle-tmp`) en esa terminal.
+
+## Estructura del repositorio
+
+| Ruta | Contenido |
+|---|---|
+| `apps/panel` | Panel de despacho (Flutter web) |
+| `apps/movil` | App móvil (Flutter, Android e iPhone): conductor y despachador |
+| `packages/` | Paquetes compartidos: dominio en Dart puro (`carpool_core`, reglas de cobro, estados, festivos) y acceso a datos |
+| `compartido/` | Casos de cobro compartidos entre las pruebas de Dart y de Functions |
+| `functions/` | Cloud Functions (TypeScript) y `functions/scripts/asignar-admin.ts` |
+| `firestore.rules`, `firestore.indexes.json`, `storage.rules` | Reglas e índices |
+| `docs/operacion.md` | Guía de operación para el dueño |
+
+## Pruebas y emuladores
+
+Los comandos de «Cómo correrlo» cubren todo: `dart test packages/carpool_core`, `flutter analyze`, `npm test --prefix functions` y `npm run test:emulador --prefix functions`. Los emuladores (`firebase emulators:start`) usan el proyecto `demo-carpool`.
+
+## Configurar Firebase en las apps (`flutterfire configure`)
+
+Requiere `firebase login` y un proyecto Firebase real (lo crea el dueño). Instalar la herramienta una vez: `dart pub global activate flutterfire_cli`.
+
+```bash
+cd apps/panel && flutterfire configure --project=<ID_DEL_PROYECTO> --platforms=web
+cd apps/movil && flutterfire configure --project=<ID_DEL_PROYECTO> --platforms=android,ios --android-package-name=co.transporteu.movil
+```
+
+Archivos generados que **no se suben** (están en `.gitignore`): `**/firebase_options.dart`, `**/google-services.json` y `**/GoogleService-Info.plist`. Quien clone el repositorio debe volver a correr el comando. Nunca se suben claves de servicio ni `.env` (van en `.secrets/`, también ignorado).
+
+## Despliegue
+
+Se hace una sola vez, en este orden, con `firebase-tools` y `gcloud` ya autenticados y el proyecto en el plan Blaze.
+
+1. **Servidor** (reglas, índices y funciones):
+   ```bash
+   firebase deploy --only firestore:rules,firestore:indexes,functions
+   ```
+   Debe terminar con «Deploy complete!» y listar estas funciones: `alFinalizarViaje`, `crearUsuario`, `cambiarActivo`, `generarViajesNocturno`, `alCambiarHorario`, `revisarAvisos`, `alAsignar` y `alCrearViajeAPedido`.
+2. **TTL y respaldos** (una sola vez):
+   ```bash
+   gcloud firestore fields ttls update expiraEn --collection-group=recorrido --enable-ttl
+   gcloud firestore backups schedules create --database="(default)" --recurrence=daily --retention=7d
+   ```
+3. **Primer administrador.** El dueño crea su usuario en la consola de Firebase (Authentication → Agregar usuario). Luego, con una clave de cuenta de servicio guardada en `.secrets/` (nunca en git):
+   ```bash
+   cd functions
+   GOOGLE_APPLICATION_CREDENTIALS=../.secrets/cuenta.json npx tsx scripts/asignar-admin.ts <correo>
+   ```
+   El administrador debe cerrar sesión y volver a entrar para que el rol se aplique.
+4. **Panel web:**
+   ```bash
+   cd apps/panel
+   flutter build web --release --dart-define=MAPS_KEY=TU_API_KEY_DE_GOOGLE_MAPS
+   cd ../..
+   firebase deploy --only hosting
+   ```
+   Resultado esperado: `https://<ID_DEL_PROYECTO>.web.app` con la pantalla de acceso. `firebase.json` sirve `apps/panel/build/web` y reescribe todas las rutas a `/index.html`.
+
+## Android: compilar e instalar en el Galaxy A07
+
+Una vez:
+- Instalar las *Android SDK Command-line Tools* (Android Studio → SDK Manager → SDK Tools, o `sdkmanager "cmdline-tools;latest"`), y luego correr `flutter doctor --android-licenses` y aceptar todo.
+- En el teléfono, activar «Opciones de desarrollador» y «Depuración USB».
+
+En Windows, en la terminal donde se compile (variables de entorno para Gradle; Flutter en `C:\src\flutter`, repo en `C:\src\CARPOOL`):
+
+```powershell
+New-Item -ItemType Directory -Force C:\Users\Public\gradle-tmp
+$env:TEMP="C:\Users\Public\gradle-tmp"; $env:TMP=$env:TEMP
+$env:JAVA_TOOL_OPTIONS="-Djdk.net.unixdomain.tmpdir=C:\Users\Public\gradle-tmp"
+$env:JAVA_HOME="C:\Program Files\Android\Android Studio\jbr"
+$env:PUB_CACHE="C:\src\pub-cache"
+cd apps\movil
+flutter build apk --release
+adb install -r build\app\outputs\flutter-apk\app-release.apk
+```
+
+Requiere haber corrido antes `flutterfire configure` (genera `google-services.json`) y puesto la clave de Maps en el `AndroidManifest.xml`.
+
+## iPhone (en la Mac del dueño)
+
+No se puede hacer desde Windows. Requiere la cuenta de Apple Developer (99 USD al año).
+
+1. Instalar Flutter, Xcode y CocoaPods en la Mac; clonar el repositorio y correr `dart pub get`.
+2. `cd apps/movil && flutterfire configure --project=<ID_DEL_PROYECTO> --platforms=ios`. Alternativa: descargar `GoogleService-Info.plist` desde la consola de Firebase y agregarlo a `apps/movil/ios/Runner/` desde Xcode (destino Runner). No se sube a git.
+3. Poner la clave de Maps en `apps/movil/ios/Runner/AppDelegate.swift` (`GMSServices.provideAPIKey`).
+4. Abrir `apps/movil/ios/Runner.xcworkspace` en Xcode. En *Signing & Capabilities* elegir el equipo de Apple Developer y el identificador `co.transporteu.movil`. Confirmar la capacidad *Background Modes* con **Location updates** y **Remote notifications**, y agregar *Push Notifications*. (`Info.plist` ya declara `UIBackgroundModes` con `location` y `remote-notification`.)
+5. En Firebase (Configuración del proyecto → Cloud Messaging) subir la clave APNs de Apple.
+6. El `Podfile` en `apps/movil/ios/Podfile` ya trae las macros de `permission_handler` (`PERMISSION_LOCATION=1`, `PERMISSION_NOTIFICATIONS=1`); no hay que tocarlas. Correr `pod install` en `apps/movil/ios` si Xcode lo pide.
+7. `flutter build ipa` (desde `apps/movil`) y subir el resultado a App Store Connect con la app *Transporter* de Apple o desde Xcode (Product → Archive → Distribute App). En App Store Connect, activar TestFlight e invitar a los conductores. La revisión de Apple pide justificar el permiso de ubicación «Siempre»: la app lo usa solo en turno, para que el despacho vea al conductor.
+
+## Claves y configuración pendiente
+
+Ninguna clave real está en el repositorio; estos son los lugares donde hay que ponerlas:
+
+| Dónde | Qué poner |
+|---|---|
+| `apps/panel/web/index.html` | Clave de Google Maps (`TU_API_KEY_DE_GOOGLE_MAPS`) en el script de Maps JavaScript |
+| `flutter build web ... --dart-define=MAPS_KEY=...` | La misma clave (la lee `apps/panel/lib/comun/datos.dart` para el autocompletado de direcciones con Places) |
+| `apps/movil/android/app/src/main/AndroidManifest.xml` | `<meta-data android:name="com.google.android.geo.API_KEY">` |
+| `apps/movil/ios/Runner/AppDelegate.swift` | `GMSServices.provideAPIKey("...")` |
+| `firebase_options.dart`, `google-services.json`, `GoogleService-Info.plist` | Los genera `flutterfire configure` |
+
+**APIs de Google a habilitar** en el proyecto de Google Cloud: Maps JavaScript API, Places API, Maps SDK for Android y Maps SDK for iOS. **Restringir cada clave:** la del panel por referente HTTP (`https://<ID_DEL_PROYECTO>.web.app/*` y el dominio propio, si lo hay); la de Android por nombre de paquete `co.transporteu.movil` y huella SHA-1; la de iOS por identificador de paquete `co.transporteu.movil`. Se recomienda una clave por plataforma.
+
+**Plan Blaze.** Las Cloud Functions, las funciones programadas, el TTL y los respaldos de Firestore requieren el plan Blaze (de pago por uso). El uso previsto es mínimo, normalmente dentro de la capa gratuita, pero hay que activar la facturación y conviene fijar una alerta de presupuesto.
+
+**Google Play.** El permiso `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` puede ser cuestionado en la revisión de Google Play; si lo rechazan, hay que justificarlo (ubicación del conductor en turno) o quitarlo y guiar al conductor para excluir la app del ahorro de batería a mano.
+
+**Aviso de privacidad (Ley 1581).** El texto de `apps/movil/lib/features/acceso/aviso_privacidad.dart` es un borrador: debe revisarlo y aprobarlo el abogado del dueño antes de publicar.
