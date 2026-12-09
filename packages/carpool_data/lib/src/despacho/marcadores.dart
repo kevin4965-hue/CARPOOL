@@ -106,6 +106,17 @@ const _enMarcha = {
   EstadoViaje.enEspera,
 };
 
+/// Viajes de hoy más los de ayer que siguen en marcha: un Nights de las
+/// 22:00 sigue en curso pasada la medianoche y su conductor no está libre.
+List<Viaje> conEnMarchaDeAyer(List<Viaje> hoy, List<Viaje> ayer) {
+  final deHoy = {for (final v in hoy) v.id};
+  return [
+    for (final v in ayer)
+      if (_enMarcha.contains(v.estado) && !deHoy.contains(v.id)) v,
+    ...hoy,
+  ];
+}
+
 /// Viaje en marcha del conductor, si lo hay.
 Viaje? viajeActualDe(List<Viaje> viajes) {
   for (final v in viajes) {

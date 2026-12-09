@@ -7,6 +7,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'package:panel/comun/datos.dart' show ahoraProvider;
+
 import 'ayudas.dart';
 
 class _AuthFalso implements FirebaseAuth {
@@ -296,5 +298,75 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.keyN);
     await tester.pumpAndSettle();
     expect(find.text('Guardar'), findsOneWidget);
+  });
+
+  testWidgets(
+    'viendo hoy, un Nights de ayer aún en curso sale en la fila de su conductor',
+    (tester) async {
+      pantallaGrande(tester);
+      final db = await baseDatos();
+      await _conductor(db, 'c1', 'Ana');
+      Future<void> deAyer(String id, EstadoViaje estado) =>
+          db.collection('viajes').doc(id).set({
+            ..._modelo(
+              id,
+              '22:00',
+              estado,
+              conductorId: 'c1',
+              conductorNombre: 'Ana',
+            ).toMap(),
+            'fecha': '2026-12-08',
+            'programadoPara': Timestamp.fromDate(
+              instanteBogota('2026-12-08', '22:00'),
+            ),
+          });
+      await deAyer('noche', EstadoViaje.enCurso);
+      await deAyer('terminado', EstadoViaje.finalizado);
+      await tester.pumpWidget(
+        panel(
+          admin,
+          db,
+          hoy: _ahora,
+          extra: [viajesRepoProvider.overrideWithValue(ViajesAsignarEspia(db))],
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('fila-c1')),
+          matching: find.byKey(const ValueKey('tarjeta-noche')),
+        ),
+        findsOneWidget,
+      );
+      expect(find.byKey(const ValueKey('tarjeta-terminado')), findsNothing);
+
+      // Viendo otro día no se mezclan.
+      await tester.tap(find.byTooltip('Día siguiente'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('tarjeta-noche')), findsNothing);
+    },
+  );
+
+  testWidgets('a medianoche «Hoy» pasa solo al día nuevo', (tester) async {
+    pantallaGrande(tester);
+    final db = await baseDatos();
+    var reloj = DateTime.utc(2026, 12, 10, 4, 59, 50); // 23:59:50 del 9
+    await tester.pumpWidget(
+      panel(
+        admin,
+        db,
+        extra: [
+          ahoraProvider.overrideWithValue(() => reloj),
+          viajesRepoProvider.overrideWithValue(ViajesAsignarEspia(db)),
+        ],
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('2026-12-09'), findsOneWidget);
+
+    reloj = reloj.add(const Duration(minutes: 1));
+    await tester.pump(intervaloPulso);
+    await tester.pumpAndSettle();
+    expect(find.text('2026-12-10'), findsOneWidget);
   });
 }

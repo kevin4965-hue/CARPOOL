@@ -103,14 +103,19 @@ class _MapaPageState extends ConsumerState<MapaPage> {
 
   @override
   Widget build(BuildContext context) {
+    // El pulso recalcula «sin señal» aunque no llegue ningún snapshot.
+    ref.watch(pulsoProvider);
     final ahora = ref.watch(ahoraProvider)();
+    final fecha = fechaBogota(ahora);
     final conductores =
         ref.watch(conductoresProvider).value ?? const <Conductor>[];
     final ubicaciones =
         ref.watch(ubicacionesEnVivoProvider).value ?? const <Ubicacion>[];
-    final viajes =
-        ref.watch(viajesDelDiaProvider(fechaBogota(ahora))).value ??
-        const <Viaje>[];
+    final viajes = conEnMarchaDeAyer(
+      ref.watch(viajesDelDiaProvider(fecha)).value ?? const <Viaje>[],
+      ref.watch(viajesDelDiaProvider(sumarDias(fecha, -1))).value ??
+          const <Viaje>[],
+    );
     final marcadores = marcadoresDe(
       conductores: conductores,
       ubicaciones: ubicaciones,

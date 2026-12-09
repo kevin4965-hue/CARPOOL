@@ -16,4 +16,10 @@ void main() {
         DateTime.utc(2026, 12, 14, 11, 15));
     expect(instanteBogota('2026-12-14', '06:15').isUtc, isTrue);
   });
+  test('sumarDias cruza meses y años, también hacia atrás', () {
+    expect(sumarDias('2026-12-31', 1), '2027-01-01');
+    expect(sumarDias('2027-01-01', -1), '2026-12-31');
+    expect(sumarDias('2028-03-01', -1), '2028-02-29');
+    expect(sumarDias('2026-12-10', 0), '2026-12-10');
+  });
 }

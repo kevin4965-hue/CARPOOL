@@ -7,6 +7,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:panel/features/mapa/mapa_page.dart';
 import 'package:panel/features/mapa/marcador_conductor.dart' show FichaConductor;
 
+import 'package:panel/comun/datos.dart' show ahoraProvider;
+
 import 'ayudas.dart';
 
 class _AuthFalso implements FirebaseAuth {
@@ -195,4 +197,89 @@ void main() {
     expect(find.byKey(const ValueKey('ficha-c1')), findsOneWidget);
     expect(find.text('disponible'), findsOneWidget);
   });
+
+  testWidgets(
+    'con el paso del tiempo, sin snapshots nuevos, el marcador pasa a sin señal',
+    (tester) async {
+      pantallaGrande(tester);
+      final db = await baseDatos();
+      var reloj = _ahora;
+      await db.collection('conductores').doc('c1').set(_cond('c1').toMap());
+      await db.collection('ubicaciones').doc('c1').set({
+        ..._ubi('c1', _ahora).toMap(),
+        'at': Timestamp.fromDate(_ahora),
+      });
+      await tester.pumpWidget(
+        panel(
+          despachador,
+          db,
+          extra: [
+            ahoraProvider.overrideWithValue(() => reloj),
+            viajesRepoProvider.overrideWithValue(ViajesRepo(db, _AuthFalso())),
+            constructorMapaProvider.overrideWithValue(
+              (context, marcadores, alTocar) => Column(
+                children: [
+                  for (final m in marcadores)
+                    Text('marcador-${m.conductorId}-${m.etiquetaEstado}'),
+                ],
+              ),
+            ),
+          ],
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Mapa'));
+      await tester.pumpAndSettle();
+      expect(find.text('marcador-c1-disponible'), findsOneWidget);
+
+      reloj = _ahora.add(const Duration(minutes: 4));
+      await tester.pump(intervaloPulso);
+      await tester.pump();
+      expect(find.text('marcador-c1-sin señal'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'pasada la medianoche, el conductor de un Nights de ayer sigue en viaje',
+    (tester) async {
+      pantallaGrande(tester);
+      final db = await baseDatos();
+      // 00:30 del 10 en Bogotá.
+      final ahora = DateTime.utc(2026, 12, 10, 5, 30);
+      await db.collection('conductores').doc('c1').set(_cond('c1').toMap());
+      await db.collection('ubicaciones').doc('c1').set({
+        ..._ubi('c1', ahora).toMap(),
+        'at': Timestamp.fromDate(ahora),
+      });
+      await db.collection('viajes').doc('noche').set({
+        ..._viaje('noche', '22:00', EstadoViaje.enCurso, 'c1').toMap(),
+        'fecha': '2026-12-09',
+        'programadoPara': Timestamp.fromDate(
+          instanteBogota('2026-12-09', '22:00'),
+        ),
+      });
+      await tester.pumpWidget(
+        panel(
+          despachador,
+          db,
+          hoy: ahora,
+          extra: [
+            viajesRepoProvider.overrideWithValue(ViajesRepo(db, _AuthFalso())),
+            constructorMapaProvider.overrideWithValue(
+              (context, marcadores, alTocar) => Column(
+                children: [
+                  for (final m in marcadores)
+                    Text('marcador-${m.conductorId}-${m.etiquetaEstado}'),
+                ],
+              ),
+            ),
+          ],
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Mapa'));
+      await tester.pumpAndSettle();
+      expect(find.text('marcador-c1-en viaje'), findsOneWidget);
+    },
+  );
 }

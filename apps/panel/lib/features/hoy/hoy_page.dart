@@ -133,16 +133,28 @@ class _HoyPageState extends ConsumerState<HoyPage> {
 
   @override
   Widget build(BuildContext context) {
+    // El pulso refresca las alertas y pasa al día nuevo a medianoche.
+    ref.watch(pulsoProvider);
     final ahora = ref.watch(ahoraProvider)();
-    final fecha = _fecha ?? fechaBogota(ahora);
+    final hoy = fechaBogota(ahora);
+    final fecha = _fecha ?? hoy;
     final viajesAsync = ref.watch(viajesDelDiaProvider(fecha));
+    // Viendo hoy, también los de ayer que siguen en marcha (Nights que
+    // cruzan la medianoche).
+    final enMarchaDeAyer = fecha == hoy
+        ? ref.watch(viajesDelDiaProvider(sumarDias(hoy, -1))).value ??
+              const <Viaje>[]
+        : const <Viaje>[];
     final conductores = [
       for (final c
           in ref.watch(conductoresProvider).value ?? const <Conductor>[])
         if (c.activo) c,
     ];
     final viajes = [
-      for (final v in viajesAsync.value ?? const <Viaje>[])
+      for (final v in conEnMarchaDeAyer(
+        viajesAsync.value ?? const <Viaje>[],
+        enMarchaDeAyer,
+      ))
         if (v.estado != EstadoViaje.cancelado) v,
     ];
     final sinAsignar = [

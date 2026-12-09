@@ -21,3 +21,10 @@ DateTime instanteBogota(String fecha, String horaHHmm) {
   final h = horaHHmm.split(':').map(int.parse).toList();
   return DateTime.utc(f[0], f[1], f[2], h[0], h[1]).add(_desfaseBogota);
 }
+
+/// Suma [dias] (pueden ser negativos) a una fecha "yyyy-MM-dd".
+String sumarDias(String fecha, int dias) {
+  final f = fecha.split('-').map(int.parse).toList();
+  final d = DateTime.utc(f[0], f[1], f[2]).add(Duration(days: dias));
+  return '${d.year.toString().padLeft(4, '0')}-${_dos(d.month)}-${_dos(d.day)}';
+}

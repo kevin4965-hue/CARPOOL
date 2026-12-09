@@ -1,5 +1,3 @@
-import 'package:carpool_core/carpool_core.dart';
-
 String _dos(int n) => n.toString().padLeft(2, '0');
 
 
@@ -7,16 +5,6 @@ String _dos(int n) => n.toString().padLeft(2, '0');
 int minutosDelDiaBogota(DateTime instante) {
   final l = instante.toUtc().subtract(const Duration(hours: 5));
   return l.hour * 60 + l.minute;
-}
-
-/// Suma [dias] a una fecha "yyyy-MM-dd".
-String sumarDias(String fecha, int dias) {
-  final d = DateTime.utc(
-    int.parse(fecha.substring(0, 4)),
-    int.parse(fecha.substring(5, 7)),
-    int.parse(fecha.substring(8, 10)),
-  ).add(Duration(days: dias));
-  return fechaBogota(d.add(const Duration(hours: 5)));
 }
 
 /// Interpreta "yyyy-MM-dd" (calendario válido) o devuelve `null`.

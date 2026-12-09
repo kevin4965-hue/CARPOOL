@@ -185,17 +185,26 @@ class _AgendaPageState extends ConsumerState<AgendaPage> {
 
   @override
   Widget build(BuildContext context) {
+    // El pulso refresca las alertas y pasa al día nuevo a medianoche.
+    ref.watch(pulsoProvider);
     final ahora = ref.watch(ahoraProvider)();
     final fecha = fechaBogota(ahora);
     final async = ref.watch(viajesDelDiaProvider(fecha));
+    // También los de ayer que siguen en marcha (Nights que cruzan la
+    // medianoche).
+    final deHoy = conEnMarchaDeAyer(
+      async.value ?? const <Viaje>[],
+      ref.watch(viajesDelDiaProvider(sumarDias(fecha, -1))).value ??
+          const <Viaje>[],
+    );
     final conductores = [
       for (final c
           in ref.watch(conductoresProvider).value ?? const <Conductor>[])
         if (c.activo) c,
     ];
-    final viajes = ordenarAgenda(async.value ?? const <Viaje>[]);
+    final viajes = ordenarAgenda(deHoy);
     if (async.hasValue) {
-      _abrirFichaPedida(async.value!, conductores);
+      _abrirFichaPedida(deHoy, conductores);
     }
     final sinAsignar = viajes.where((v) => v.conductorId == null).toList();
     final asignados = viajes.where((v) => v.conductorId != null).toList();

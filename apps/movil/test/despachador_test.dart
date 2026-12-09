@@ -430,4 +430,96 @@ void main() {
       expect(find.textContaining('Origen asig'), findsOneWidget);
     });
   });
+
+  group('reloj y medianoche', () {
+    Future<void> ubicacion(Entorno e, DateTime at) =>
+        e.db.collection('ubicaciones').doc('c1').set({
+          'lat': 4.65,
+          'lng': -74.08,
+          'velocidad': 0,
+          'at': Timestamp.fromDate(at),
+          'universidades': ['u1'],
+        });
+
+    Widget conReloj(Entorno e, DateTime Function() ahora) => ProviderScope(
+      overrides: [
+        ...e.overrides,
+        ahoraProvider.overrideWithValue(ahora),
+        esperaAsignarProvider.overrideWithValue(const Duration(seconds: 1)),
+        constructorMapaProvider.overrideWithValue(
+          (context, marcadores, alTocar) => Column(
+            children: [
+              for (final m in marcadores)
+                Text('pin-${m.conductorId}-${m.etiquetaEstado}'),
+            ],
+          ),
+        ),
+      ],
+      child: const MovilApp(),
+    );
+
+    testWidgets('el pin pasa a «sin señal» solo con el paso del tiempo', (
+      t,
+    ) async {
+      final e = Entorno(sesionDe(Rol.despachador));
+      await sembrarConductor(e, 'c1');
+      await ubicacion(e, reloj);
+      var ahora = reloj;
+      await t.pumpWidget(conReloj(e, () => ahora));
+      await t.pumpAndSettle();
+      await t.tap(find.byTooltip('Mapa'));
+      await t.pumpAndSettle();
+      expect(find.text('pin-c1-disponible'), findsOneWidget);
+
+      ahora = reloj.add(const Duration(minutes: 4));
+      await t.pump(intervaloPulso);
+      await t.pump();
+      expect(find.text('pin-c1-sin señal'), findsOneWidget);
+    });
+
+    testWidgets(
+      'pasada la medianoche, un Nights de ayer en curso sigue en la agenda y '
+      'su conductor en viaje',
+      (t) async {
+        // 00:30 del 11 en Bogotá; el viaje es del 10 a las 22:00.
+        final ahora = DateTime.utc(2026, 12, 11, 5, 30);
+        final e = Entorno(sesionDe(Rol.despachador));
+        await sembrarConductor(e, 'c1');
+        await ubicacion(e, ahora);
+        await e.db
+            .collection('viajes')
+            .doc('noche')
+            .set(
+              viaje(
+                'noche',
+                DateTime.utc(2026, 12, 11, 3),
+                conductor: 'c1',
+                nombreConductor: 'Cond c1',
+                estado: EstadoViaje.enCurso,
+              ),
+            );
+        await e.db
+            .collection('viajes')
+            .doc('fin')
+            .set(
+              viaje(
+                'fin',
+                DateTime.utc(2026, 12, 11, 1),
+                conductor: 'c1',
+                nombreConductor: 'Cond c1',
+                estado: EstadoViaje.finalizado,
+              ),
+            );
+        await t.pumpWidget(conReloj(e, () => ahora));
+        await t.pumpAndSettle();
+        expect(find.text('Hoy · 2026-12-11'), findsOneWidget);
+        expect(find.byKey(const ValueKey('tarjeta-noche')), findsOneWidget);
+        expect(find.byKey(const ValueKey('tarjeta-fin')), findsNothing);
+
+        await t.tap(find.byTooltip('Mapa'));
+        await t.pumpAndSettle();
+        expect(find.text('pin-c1-en viaje'), findsOneWidget);
+      },
+    );
+  });
 }

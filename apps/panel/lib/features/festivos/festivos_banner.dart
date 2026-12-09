@@ -22,6 +22,7 @@ class FestivosBanner extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    ref.watch(pulsoProvider); // cambia de día a medianoche
     final proximos = festivosProximos(ref.watch(ahoraProvider)());
     if (proximos.isEmpty) return const SizedBox.shrink();
     return Column(
