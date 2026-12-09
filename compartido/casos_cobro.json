@@ -1,0 +1,767 @@
+[
+  {
+    "nombre": "minimo_pactado",
+    "entrada": {
+      "servicio": "nights",
+      "fecha": "2026-12-14",
+      "valorHora": 60000,
+      "valorMinutoExtra": 1000,
+      "minutosPactados": 120,
+      "eventos": [
+        {
+          "estado": "enElPunto",
+          "telefonoAt": "2026-12-14T22:00:00Z",
+          "servidorAt": "2026-12-14T22:00:00Z"
+        },
+        {
+          "estado": "enCurso",
+          "telefonoAt": "2026-12-14T22:03:00Z",
+          "servidorAt": "2026-12-14T22:03:00Z"
+        },
+        {
+          "estado": "finalizado",
+          "telefonoAt": "2026-12-14T23:53:00Z",
+          "servidorAt": "2026-12-14T23:53:00Z"
+        }
+      ],
+      "estudiantes": [
+        {
+          "id": "e1",
+          "plan": "porViaje"
+        }
+      ]
+    },
+    "esperado": {
+      "minutosServicio": 110,
+      "minutosEsperaExcedente": 0,
+      "minutosCobrables": 110,
+      "minutosExtra": 0,
+      "totalViaje": 120000,
+      "lineas": [
+        {
+          "estudianteId": "e1",
+          "valor": 120000
+        }
+      ],
+      "revisar": false
+    }
+  },
+  {
+    "nombre": "minuto_empezado",
+    "entrada": {
+      "servicio": "nights",
+      "fecha": "2026-12-14",
+      "valorHora": 60000,
+      "valorMinutoExtra": 1000,
+      "minutosPactados": 120,
+      "eventos": [
+        {
+          "estado": "enElPunto",
+          "telefonoAt": "2026-12-14T22:00:00Z",
+          "servidorAt": "2026-12-14T22:00:00Z"
+        },
+        {
+          "estado": "enCurso",
+          "telefonoAt": "2026-12-14T22:04:00Z",
+          "servidorAt": "2026-12-14T22:04:00Z"
+        },
+        {
+          "estado": "finalizado",
+          "telefonoAt": "2026-12-15T00:07:20Z",
+          "servidorAt": "2026-12-15T00:07:20Z"
+        }
+      ],
+      "estudiantes": [
+        {
+          "id": "e1",
+          "plan": "porViaje"
+        }
+      ]
+    },
+    "esperado": {
+      "minutosServicio": 124,
+      "minutosEsperaExcedente": 0,
+      "minutosCobrables": 124,
+      "minutosExtra": 4,
+      "totalViaje": 124000,
+      "lineas": [
+        {
+          "estudianteId": "e1",
+          "valor": 124000
+        }
+      ],
+      "revisar": false
+    }
+  },
+  {
+    "nombre": "espera_con_cortesia",
+    "entrada": {
+      "servicio": "nights",
+      "fecha": "2026-12-14",
+      "valorHora": 60000,
+      "valorMinutoExtra": 1000,
+      "minutosPactados": 120,
+      "eventos": [
+        {
+          "estado": "enElPunto",
+          "telefonoAt": "2026-12-14T22:00:00Z",
+          "servidorAt": "2026-12-14T22:00:00Z"
+        },
+        {
+          "estado": "enCurso",
+          "telefonoAt": "2026-12-14T22:07:10Z",
+          "servidorAt": "2026-12-14T22:07:10Z"
+        },
+        {
+          "estado": "finalizado",
+          "telefonoAt": "2026-12-15T00:07:10Z",
+          "servidorAt": "2026-12-15T00:07:10Z"
+        }
+      ],
+      "estudiantes": [
+        {
+          "id": "e1",
+          "plan": "porViaje"
+        }
+      ]
+    },
+    "esperado": {
+      "minutosServicio": 120,
+      "minutosEsperaExcedente": 3,
+      "minutosCobrables": 123,
+      "minutosExtra": 3,
+      "totalViaje": 123000,
+      "lineas": [
+        {
+          "estudianteId": "e1",
+          "valor": 123000
+        }
+      ],
+      "revisar": false
+    }
+  },
+  {
+    "nombre": "espera_justo_5",
+    "entrada": {
+      "servicio": "nights",
+      "fecha": "2026-12-14",
+      "valorHora": 60000,
+      "valorMinutoExtra": 1000,
+      "minutosPactados": 120,
+      "eventos": [
+        {
+          "estado": "enElPunto",
+          "telefonoAt": "2026-12-14T22:00:00Z",
+          "servidorAt": "2026-12-14T22:00:00Z"
+        },
+        {
+          "estado": "enCurso",
+          "telefonoAt": "2026-12-14T22:05:00Z",
+          "servidorAt": "2026-12-14T22:05:00Z"
+        },
+        {
+          "estado": "finalizado",
+          "telefonoAt": "2026-12-15T00:05:00Z",
+          "servidorAt": "2026-12-15T00:05:00Z"
+        }
+      ],
+      "estudiantes": [
+        {
+          "id": "e1",
+          "plan": "porViaje"
+        }
+      ]
+    },
+    "esperado": {
+      "minutosServicio": 120,
+      "minutosEsperaExcedente": 0,
+      "minutosCobrables": 120,
+      "minutosExtra": 0,
+      "totalViaje": 120000,
+      "lineas": [
+        {
+          "estudianteId": "e1",
+          "valor": 120000
+        }
+      ],
+      "revisar": false
+    }
+  },
+  {
+    "nombre": "hora_y_media",
+    "entrada": {
+      "servicio": "nights",
+      "fecha": "2026-12-14",
+      "valorHora": 60000,
+      "valorMinutoExtra": 1000,
+      "minutosPactados": 90,
+      "eventos": [
+        {
+          "estado": "enCurso",
+          "telefonoAt": "2026-12-14T22:00:00Z",
+          "servidorAt": "2026-12-14T22:00:00Z"
+        },
+        {
+          "estado": "finalizado",
+          "telefonoAt": "2026-12-14T23:35:00Z",
+          "servidorAt": "2026-12-14T23:35:00Z"
+        }
+      ],
+      "estudiantes": [
+        {
+          "id": "e1",
+          "plan": "porViaje"
+        }
+      ]
+    },
+    "esperado": {
+      "minutosServicio": 95,
+      "minutosEsperaExcedente": 0,
+      "minutosCobrables": 95,
+      "minutosExtra": 5,
+      "totalViaje": 95000,
+      "lineas": [
+        {
+          "estudianteId": "e1",
+          "valor": 95000
+        }
+      ],
+      "revisar": false
+    }
+  },
+  {
+    "nombre": "paradas_cuentan",
+    "entrada": {
+      "servicio": "nights",
+      "fecha": "2026-12-14",
+      "valorHora": 60000,
+      "valorMinutoExtra": 1000,
+      "minutosPactados": 120,
+      "eventos": [
+        {
+          "estado": "enCurso",
+          "telefonoAt": "2026-12-14T22:00:00Z",
+          "servidorAt": "2026-12-14T22:00:00Z"
+        },
+        {
+          "estado": "enEspera",
+          "telefonoAt": "2026-12-14T22:40:00Z",
+          "servidorAt": "2026-12-14T22:40:00Z"
+        },
+        {
+          "estado": "enCurso",
+          "telefonoAt": "2026-12-14T23:10:00Z",
+          "servidorAt": "2026-12-14T23:10:00Z"
+        },
+        {
+          "estado": "finalizado",
+          "telefonoAt": "2026-12-15T00:10:00Z",
+          "servidorAt": "2026-12-15T00:10:00Z"
+        }
+      ],
+      "estudiantes": [
+        {
+          "id": "e1",
+          "plan": "porViaje"
+        }
+      ]
+    },
+    "esperado": {
+      "minutosServicio": 130,
+      "minutosEsperaExcedente": 0,
+      "minutosCobrables": 130,
+      "minutosExtra": 10,
+      "totalViaje": 130000,
+      "lineas": [
+        {
+          "estudianteId": "e1",
+          "valor": 130000
+        }
+      ],
+      "revisar": false
+    }
+  },
+  {
+    "nombre": "reparto_con_sobrante",
+    "entrada": {
+      "servicio": "nights",
+      "fecha": "2026-12-14",
+      "valorHora": 50000,
+      "valorMinutoExtra": 1000,
+      "minutosPactados": 60,
+      "eventos": [
+        {
+          "estado": "enCurso",
+          "telefonoAt": "2026-12-14T22:00:00Z",
+          "servidorAt": "2026-12-14T22:00:00Z"
+        },
+        {
+          "estado": "finalizado",
+          "telefonoAt": "2026-12-14T23:00:00Z",
+          "servidorAt": "2026-12-14T23:00:00Z"
+        }
+      ],
+      "estudiantes": [
+        {
+          "id": "e1",
+          "plan": "porViaje"
+        },
+        {
+          "id": "e2",
+          "plan": "porViaje"
+        },
+        {
+          "id": "e3",
+          "plan": "porViaje"
+        }
+      ]
+    },
+    "esperado": {
+      "minutosServicio": 60,
+      "minutosEsperaExcedente": 0,
+      "minutosCobrables": 60,
+      "minutosExtra": 0,
+      "totalViaje": 50000,
+      "lineas": [
+        {
+          "estudianteId": "e1",
+          "valor": 16667
+        },
+        {
+          "estudianteId": "e2",
+          "valor": 16667
+        },
+        {
+          "estudianteId": "e3",
+          "valor": 16666
+        }
+      ],
+      "revisar": false
+    }
+  },
+  {
+    "nombre": "plan_no_cubre_nights",
+    "entrada": {
+      "servicio": "nights",
+      "fecha": "2026-12-14",
+      "valorHora": 60000,
+      "valorMinutoExtra": 1000,
+      "minutosPactados": 120,
+      "eventos": [
+        {
+          "estado": "enCurso",
+          "telefonoAt": "2026-12-14T22:00:00Z",
+          "servidorAt": "2026-12-14T22:00:00Z"
+        },
+        {
+          "estado": "finalizado",
+          "telefonoAt": "2026-12-15T00:00:00Z",
+          "servidorAt": "2026-12-15T00:00:00Z"
+        }
+      ],
+      "estudiantes": [
+        {
+          "id": "e1",
+          "plan": "semestral",
+          "planHasta": "2027-06-30"
+        },
+        {
+          "id": "e2",
+          "plan": "porViaje"
+        }
+      ]
+    },
+    "esperado": {
+      "minutosServicio": 120,
+      "minutosEsperaExcedente": 0,
+      "minutosCobrables": 120,
+      "minutosExtra": 0,
+      "totalViaje": 120000,
+      "lineas": [
+        {
+          "estudianteId": "e1",
+          "valor": 60000
+        },
+        {
+          "estudianteId": "e2",
+          "valor": 60000
+        }
+      ],
+      "revisar": false
+    }
+  },
+  {
+    "nombre": "airports_compartido",
+    "entrada": {
+      "servicio": "airports",
+      "fecha": "2026-12-14",
+      "tarifaFija": 80000,
+      "eventos": [
+        {
+          "estado": "enCurso",
+          "telefonoAt": "2026-12-14T22:00:00Z",
+          "servidorAt": "2026-12-14T22:00:00Z"
+        },
+        {
+          "estado": "finalizado",
+          "telefonoAt": "2026-12-14T22:50:00Z",
+          "servidorAt": "2026-12-14T22:50:00Z"
+        }
+      ],
+      "estudiantes": [
+        {
+          "id": "e1",
+          "plan": "semestral",
+          "planHasta": "2027-06-30"
+        },
+        {
+          "id": "e2",
+          "plan": "porViaje"
+        }
+      ]
+    },
+    "esperado": {
+      "minutosServicio": 50,
+      "minutosEsperaExcedente": 0,
+      "minutosCobrables": 50,
+      "minutosExtra": 0,
+      "totalViaje": 80000,
+      "lineas": [
+        {
+          "estudianteId": "e1",
+          "valor": 40000
+        },
+        {
+          "estudianteId": "e2",
+          "valor": 40000
+        }
+      ],
+      "revisar": false
+    }
+  },
+  {
+    "nombre": "estudiantes_sin_plan",
+    "entrada": {
+      "servicio": "estudiantes",
+      "fecha": "2026-12-14",
+      "tarifaFija": 12000,
+      "eventos": [
+        {
+          "estado": "enCurso",
+          "telefonoAt": "2026-12-14T22:00:00Z",
+          "servidorAt": "2026-12-14T22:00:00Z"
+        },
+        {
+          "estado": "finalizado",
+          "telefonoAt": "2026-12-14T22:30:00Z",
+          "servidorAt": "2026-12-14T22:30:00Z"
+        }
+      ],
+      "estudiantes": [
+        {
+          "id": "e1",
+          "plan": "porViaje"
+        }
+      ]
+    },
+    "esperado": {
+      "minutosServicio": 30,
+      "minutosEsperaExcedente": 0,
+      "minutosCobrables": 30,
+      "minutosExtra": 0,
+      "totalViaje": 12000,
+      "lineas": [
+        {
+          "estudianteId": "e1",
+          "valor": 12000
+        }
+      ],
+      "revisar": false
+    }
+  },
+  {
+    "nombre": "estudiantes_mixto",
+    "entrada": {
+      "servicio": "estudiantes",
+      "fecha": "2026-12-14",
+      "tarifaFija": 12000,
+      "eventos": [
+        {
+          "estado": "enCurso",
+          "telefonoAt": "2026-12-14T22:00:00Z",
+          "servidorAt": "2026-12-14T22:00:00Z"
+        },
+        {
+          "estado": "finalizado",
+          "telefonoAt": "2026-12-14T22:30:00Z",
+          "servidorAt": "2026-12-14T22:30:00Z"
+        }
+      ],
+      "estudiantes": [
+        {
+          "id": "e1",
+          "plan": "semestral",
+          "planHasta": "2027-06-30"
+        },
+        {
+          "id": "e2",
+          "plan": "porViaje"
+        }
+      ]
+    },
+    "esperado": {
+      "minutosServicio": 30,
+      "minutosEsperaExcedente": 0,
+      "minutosCobrables": 30,
+      "minutosExtra": 0,
+      "totalViaje": 12000,
+      "lineas": [
+        {
+          "estudianteId": "e1",
+          "valor": 0
+        },
+        {
+          "estudianteId": "e2",
+          "valor": 12000
+        }
+      ],
+      "revisar": false
+    }
+  },
+  {
+    "nombre": "estudiantes_todos_con_plan",
+    "entrada": {
+      "servicio": "estudiantes",
+      "fecha": "2026-12-14",
+      "tarifaFija": 12000,
+      "eventos": [
+        {
+          "estado": "enCurso",
+          "telefonoAt": "2026-12-14T22:00:00Z",
+          "servidorAt": "2026-12-14T22:00:00Z"
+        },
+        {
+          "estado": "finalizado",
+          "telefonoAt": "2026-12-14T22:30:00Z",
+          "servidorAt": "2026-12-14T22:30:00Z"
+        }
+      ],
+      "estudiantes": [
+        {
+          "id": "e1",
+          "plan": "mensualidad",
+          "planHasta": "2027-06-30"
+        },
+        {
+          "id": "e2",
+          "plan": "semestral",
+          "planHasta": "2027-06-30"
+        }
+      ]
+    },
+    "esperado": {
+      "minutosServicio": 30,
+      "minutosEsperaExcedente": 0,
+      "minutosCobrables": 30,
+      "minutosExtra": 0,
+      "totalViaje": 12000,
+      "lineas": [
+        {
+          "estudianteId": "e1",
+          "valor": 0
+        },
+        {
+          "estudianteId": "e2",
+          "valor": 0
+        }
+      ],
+      "revisar": false
+    }
+  },
+  {
+    "nombre": "plan_vencido_paga",
+    "entrada": {
+      "servicio": "estudiantes",
+      "fecha": "2026-12-14",
+      "tarifaFija": 12000,
+      "eventos": [
+        {
+          "estado": "enCurso",
+          "telefonoAt": "2026-12-14T22:00:00Z",
+          "servidorAt": "2026-12-14T22:00:00Z"
+        },
+        {
+          "estado": "finalizado",
+          "telefonoAt": "2026-12-14T22:30:00Z",
+          "servidorAt": "2026-12-14T22:30:00Z"
+        }
+      ],
+      "estudiantes": [
+        {
+          "id": "e1",
+          "plan": "semestral",
+          "planHasta": "2026-12-13"
+        },
+        {
+          "id": "e2",
+          "plan": "semestral",
+          "planHasta": "2027-06-30"
+        }
+      ]
+    },
+    "esperado": {
+      "minutosServicio": 30,
+      "minutosEsperaExcedente": 0,
+      "minutosCobrables": 30,
+      "minutosExtra": 0,
+      "totalViaje": 12000,
+      "lineas": [
+        {
+          "estudianteId": "e1",
+          "valor": 12000
+        },
+        {
+          "estudianteId": "e2",
+          "valor": 0
+        }
+      ],
+      "revisar": false
+    }
+  },
+  {
+    "nombre": "revisar_121s",
+    "entrada": {
+      "servicio": "nights",
+      "fecha": "2026-12-14",
+      "valorHora": 60000,
+      "valorMinutoExtra": 1000,
+      "minutosPactados": 120,
+      "eventos": [
+        {
+          "estado": "enElPunto",
+          "telefonoAt": "2026-12-14T22:00:00Z",
+          "servidorAt": "2026-12-14T22:00:00Z"
+        },
+        {
+          "estado": "enCurso",
+          "telefonoAt": "2026-12-14T22:03:00Z",
+          "servidorAt": "2026-12-14T22:05:01Z"
+        },
+        {
+          "estado": "finalizado",
+          "telefonoAt": "2026-12-14T23:53:00Z",
+          "servidorAt": "2026-12-14T23:53:00Z"
+        }
+      ],
+      "estudiantes": [
+        {
+          "id": "e1",
+          "plan": "porViaje"
+        }
+      ]
+    },
+    "esperado": {
+      "minutosServicio": 110,
+      "minutosEsperaExcedente": 0,
+      "minutosCobrables": 110,
+      "minutosExtra": 0,
+      "totalViaje": 120000,
+      "lineas": [
+        {
+          "estudianteId": "e1",
+          "valor": 120000
+        }
+      ],
+      "revisar": true
+    }
+  },
+  {
+    "nombre": "no_revisar_120s",
+    "entrada": {
+      "servicio": "nights",
+      "fecha": "2026-12-14",
+      "valorHora": 60000,
+      "valorMinutoExtra": 1000,
+      "minutosPactados": 120,
+      "eventos": [
+        {
+          "estado": "enElPunto",
+          "telefonoAt": "2026-12-14T22:00:00Z",
+          "servidorAt": "2026-12-14T22:00:00Z"
+        },
+        {
+          "estado": "enCurso",
+          "telefonoAt": "2026-12-14T22:03:00Z",
+          "servidorAt": "2026-12-14T22:05:00Z"
+        },
+        {
+          "estado": "finalizado",
+          "telefonoAt": "2026-12-14T23:53:00Z",
+          "servidorAt": "2026-12-14T23:53:00Z"
+        }
+      ],
+      "estudiantes": [
+        {
+          "id": "e1",
+          "plan": "porViaje"
+        }
+      ]
+    },
+    "esperado": {
+      "minutosServicio": 110,
+      "minutosEsperaExcedente": 0,
+      "minutosCobrables": 110,
+      "minutosExtra": 0,
+      "totalViaje": 120000,
+      "lineas": [
+        {
+          "estudianteId": "e1",
+          "valor": 120000
+        }
+      ],
+      "revisar": false
+    }
+  },
+  {
+    "nombre": "milisegundos_se_truncan",
+    "entrada": {
+      "servicio": "nights",
+      "fecha": "2026-12-14",
+      "valorHora": 60000,
+      "valorMinutoExtra": 1000,
+      "minutosPactados": 120,
+      "eventos": [
+        {
+          "estado": "enCurso",
+          "telefonoAt": "2026-12-14T22:00:00.000Z",
+          "servidorAt": "2026-12-14T22:02:00.900Z"
+        },
+        {
+          "estado": "finalizado",
+          "telefonoAt": "2026-12-15T00:00:00.900Z",
+          "servidorAt": "2026-12-15T00:00:00.900Z"
+        }
+      ],
+      "estudiantes": [
+        {
+          "id": "e1",
+          "plan": "porViaje"
+        }
+      ]
+    },
+    "esperado": {
+      "minutosServicio": 120,
+      "minutosEsperaExcedente": 0,
+      "minutosCobrables": 120,
+      "minutosExtra": 0,
+      "totalViaje": 120000,
+      "lineas": [
+        {
+          "estudianteId": "e1",
+          "valor": 120000
+        }
+      ],
+      "revisar": false
+    }
+  }
+]
