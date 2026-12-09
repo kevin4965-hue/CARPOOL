@@ -65,7 +65,7 @@ IconoMarcador iconoDe(MarcadorModelo m) {
   return IconoMarcador.matiz(HSVColor.fromColor(m.color).hue);
 }
 
-/// Un marcador por conductor en turno que tenga ubicación.
+/// Un marcador por conductor activo en turno que tenga ubicación.
 List<MarcadorModelo> marcadoresDe({
   required List<Conductor> conductores,
   required List<Ubicacion> ubicaciones,
@@ -76,7 +76,7 @@ List<MarcadorModelo> marcadoresDe({
   final resultado = <MarcadorModelo>[];
   for (final c in conductores) {
     final u = porUbicacion[c.id];
-    if (!c.enTurno || u == null) continue;
+    if (!c.activo || !c.enTurno || u == null) continue;
     final estado = estadoConductor(
       enTurno: true,
       viajesDeHoy: [

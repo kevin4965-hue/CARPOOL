@@ -83,6 +83,8 @@ describe("callables de usuarios", { timeout: 60000 }, () => {
     });
 
     await db.doc(`usuarios/${uid}`).update({ tokens: ["t1"] });
+    await db.doc(`conductores/${uid}`).update({ enTurno: true });
+    await db.doc(`ubicaciones/${uid}`).set({ lat: 4.6, lng: -74.1, velocidad: 0, universidades: ["uni1"] });
     const antes = (await auth.getUser(uid)).tokensValidAfterTime;
     await new Promise((r) => setTimeout(r, 1200)); // resolución de 1 s
     const d = await llamar("cambiarActivo", admin, { uid, activo: false });
@@ -91,7 +93,8 @@ describe("callables de usuarios", { timeout: 60000 }, () => {
     const doc = (await db.doc(`usuarios/${uid}`).get()).data()!;
     expect(doc.activo).toBe(false);
     expect(doc.tokens).toEqual([]);
-    expect((await db.doc(`conductores/${uid}`).get()).data()!.activo).toBe(false);
+    expect((await db.doc(`conductores/${uid}`).get()).data()).toMatchObject({ activo: false, enTurno: false });
+    expect((await db.doc(`ubicaciones/${uid}`).get()).exists).toBe(false);
 
     const despues = (await auth.getUser(uid)).tokensValidAfterTime;
     expect(new Date(despues!).getTime()).toBeGreaterThan(new Date(antes!).getTime());

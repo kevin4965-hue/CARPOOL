@@ -142,8 +142,14 @@ export const cambiarActivo = onCall(async (request) => {
   await usuarioRef.update(cambios);
   const cond = db.doc(`conductores/${uid}`);
   if ((await cond.get()).exists) {
-    await cond.update({ activo });
-    if (!activo) await quitarDeHorarios(db, uid);
+    if (activo) {
+      await cond.update({ activo });
+    } else {
+      // Fuera de turno y sin ubicación: desaparece del mapa en vivo.
+      await cond.update({ activo, enTurno: false });
+      await db.doc(`ubicaciones/${uid}`).delete();
+      await quitarDeHorarios(db, uid);
+    }
   }
   if (!activo) await auth.revokeRefreshTokens(uid);
   try {

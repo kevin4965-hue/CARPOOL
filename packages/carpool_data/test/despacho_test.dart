@@ -69,4 +69,14 @@ void main() {
       expect(m.etiquetaEstado, 'en viaje');
     });
   });
+
+  test('marcadoresDe oculta a los conductores desactivados', () {
+    final m = marcadoresDe(
+      conductores: [_cond('c1'), _cond('off', activo: false)],
+      ubicaciones: [_ubi('c1'), _ubi('off')],
+      viajesDeHoy: const [],
+      ahora: _ahora,
+    );
+    expect(m.map((x) => x.conductorId), ['c1']);
+  });
 }
