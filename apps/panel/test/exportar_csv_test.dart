@@ -86,4 +86,37 @@ void main() {
       '2026-12-09;06:30;u1;nights;aPedido;;;finalizado;50;50;60000;;;;no',
     );
   });
+
+  test('neutraliza fórmulas: =, +, -, @ al inicio llevan apóstrofo', () {
+    final csv = generarCsv(
+      [
+        _viaje(
+          estudiantes: const [
+            EstudianteEnViaje(id: 'e1', nombre: '=HYPERLINK("http://x";"y")'),
+            EstudianteEnViaje(id: 'e2', nombre: '+57 300'),
+            EstudianteEnViaje(id: 'e3', nombre: '-1'),
+            EstudianteEnViaje(id: 'e4', nombre: '@SUM(A1)'),
+          ],
+          lineas: [
+            _linea('e1', 1),
+            _linea('e2', 2),
+            _linea('e3', 3),
+            _linea('e4', 4),
+          ],
+          conductor: '=1+1',
+        ),
+      ],
+      const {'u1': 'Uni'},
+    );
+    final filas = csv.substring(1).split('\r\n');
+    String estudiante(int i) => filas[i].split(';')[5];
+    expect(filas[1], contains('"\'=HYPERLINK(""http://x"";""y"")"'));
+    expect(estudiante(2), "'+57 300");
+    expect(estudiante(3), "'-1");
+    expect(estudiante(4), "'@SUM(A1)");
+    expect(filas[2].split(';')[6], "'=1+1");
+    // Las fechas y los números no se tocan.
+    expect(filas[2].split(';')[0], '2026-12-09');
+    expect(filas[2].split(';')[11], '2');
+  });
 }

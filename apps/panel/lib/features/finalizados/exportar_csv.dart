@@ -1,6 +1,5 @@
 import 'package:carpool_core/carpool_core.dart';
 
-
 const _encabezado = [
   'fecha',
   'hora',
@@ -19,10 +18,20 @@ const _encabezado = [
   'revisar',
 ];
 
-String _campo(String s) =>
-    s.contains(';') || s.contains('"') || s.contains('\n') || s.contains('\r')
-    ? '"${s.replaceAll('"', '""')}"'
-    : s;
+/// Inicios con los que Excel interpreta una celda como fórmula.
+const _iniciosFormula = {'=', '+', '-', '@', '\t', '\r'};
+
+/// Neutraliza la inyección de fórmulas (un nombre como `=HYPERLINK(...)`) con
+/// un apóstrofo inicial y luego escapa para CSV.
+String _campo(String s) {
+  final t = s.isNotEmpty && _iniciosFormula.contains(s[0]) ? "'$s" : s;
+  return t.contains(';') ||
+          t.contains('"') ||
+          t.contains('\n') ||
+          t.contains('\r')
+      ? '"${t.replaceAll('"', '""')}"'
+      : t;
+}
 
 /// CSV para Excel en español: separador `;`, BOM UTF-8 y `\r\n`.
 ///
