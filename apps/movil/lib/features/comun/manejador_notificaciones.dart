@@ -37,11 +37,14 @@ final fuenteAperturasProvider = Provider<FuenteAperturas>(
 
 /// Ruta que abre el viaje [viajeId] según el rol: el conductor ve la pantalla
 /// del viaje; admin y despachador, la agenda con la ficha abierta.
-String rutaDeViaje(Rol rol, String viajeId) {
+///
+/// [solicitud] (único por apertura) va en la ruta del despachador para que
+/// repetir la misma notificación vuelva a abrir la ficha.
+String rutaDeViaje(Rol rol, String viajeId, [int solicitud = 0]) {
   final id = Uri.encodeComponent(viajeId);
   return rol == Rol.conductor
       ? '/conductor/viaje/$id'
-      : '/despachador?viaje=$id';
+      : '/despachador?viaje=$id&n=$solicitud';
 }
 
 /// Escucha las aperturas por notificación y navega. Si la sesión aún no está
@@ -51,6 +54,7 @@ String rutaDeViaje(Rol rol, String viajeId) {
 final manejadorNotificacionesProvider = Provider<void>((ref) {
   final fuente = ref.watch(fuenteAperturasProvider);
   String? pendiente;
+  var contador = 0;
 
   void intentar() {
     final id = pendiente;
@@ -62,7 +66,7 @@ final manejadorNotificacionesProvider = Provider<void>((ref) {
         ref.read(privacidadAceptadaProvider).contains(s.uid);
     if (!acepto) return;
     pendiente = null;
-    ref.read(routerProvider).go(rutaDeViaje(s.rol, id));
+    ref.read(routerProvider).go(rutaDeViaje(s.rol, id, ++contador));
   }
 
   void recibir(Map<String, dynamic>? datos) {

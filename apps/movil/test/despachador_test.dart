@@ -239,7 +239,7 @@ void main() {
       e.aperturas.control.add({'viajeId': 'tarde', 'tipo': 'alerta'});
       await t.pumpAndSettle();
 
-      expect(ruta(t), '/despachador?viaje=tarde');
+      expect(ruta(t), '/despachador?viaje=tarde&n=1');
       expect(find.byKey(const ValueKey('ficha-tarde')), findsOneWidget);
     });
 
@@ -283,6 +283,89 @@ void main() {
       await t.pumpAndSettle();
 
       expect(find.byKey(const ValueKey('ficha-tarde')), findsOneWidget);
+    });
+
+    testWidgets('repetir la notificación del mismo viaje reabre la ficha', (
+      t,
+    ) async {
+      final e = await escenario();
+      await t.pumpWidget(app(e));
+      await t.pumpAndSettle();
+
+      e.aperturas.control.add({'viajeId': 'tarde'});
+      await t.pumpAndSettle();
+      expect(find.byKey(const ValueKey('ficha-tarde')), findsOneWidget);
+      // Repetida con la ficha abierta: no se apila otra hoja.
+      e.aperturas.control.add({'viajeId': 'tarde'});
+      await t.pumpAndSettle();
+      expect(find.byKey(const ValueKey('ficha-tarde')), findsOneWidget);
+
+      await t.tapAt(const Offset(10, 10)); // cierra la hoja
+      await t.pumpAndSettle();
+      expect(find.byKey(const ValueKey('ficha-tarde')), findsNothing);
+
+      e.aperturas.control.add({'viajeId': 'tarde'});
+      await t.pumpAndSettle();
+      expect(find.byKey(const ValueKey('ficha-tarde')), findsOneWidget);
+    });
+
+    testWidgets('el primer snapshot sin el viaje no da falso «no está»', (
+      t,
+    ) async {
+      final e = await escenario();
+      final viajes = StreamController<List<Viaje>>();
+      addTearDown(viajes.close);
+      await t.pumpWidget(
+        app(
+          e,
+          extra: [
+            viajesDelDiaProvider(fecha).overrideWith((ref) => viajes.stream),
+          ],
+        ),
+      );
+      viajes.add(const []); // snapshot de caché sin el viaje
+      await t.pumpAndSettle();
+      e.aperturas.control.add({'viajeId': 'tarde'});
+      await t.pump(const Duration(seconds: 1));
+      expect(find.textContaining('no está en la agenda'), findsNothing);
+
+      viajes.add([
+        Viaje(
+          id: 'tarde',
+          universidadId: 'u1',
+          servicio: Servicio.estudiantes,
+          tipo: TipoViaje.aPedido,
+          fecha: fecha,
+          programadoPara: DateTime.utc(2026, 12, 10, 20),
+          origen: const Lugar(texto: 'O', lat: 4.6, lng: -74.0),
+          destino: const Lugar(texto: 'D', lat: 4.7, lng: -74.1),
+          estado: EstadoViaje.pendiente,
+          tarifaFija: 10000,
+        ),
+      ]);
+      await t.pumpAndSettle();
+
+      expect(find.byKey(const ValueKey('ficha-tarde')), findsOneWidget);
+      expect(find.textContaining('no está en la agenda'), findsNothing);
+    });
+
+    testWidgets('un viaje que nunca llega avisa pasado el plazo', (t) async {
+      final e = await escenario();
+      await t.pumpWidget(
+        app(
+          e,
+          extra: [
+            esperaViajeProvider.overrideWithValue(const Duration(seconds: 2)),
+          ],
+        ),
+      );
+      await t.pumpAndSettle();
+      e.aperturas.control.add({'viajeId': 'no-existe'});
+      await t.pump(const Duration(seconds: 1));
+      expect(find.textContaining('no está en la agenda'), findsNothing);
+      await t.pump(const Duration(seconds: 2));
+      await t.pump();
+      expect(find.textContaining('no está en la agenda'), findsOneWidget);
     });
 
     testWidgets('un mensaje sin viajeId se ignora', (t) async {

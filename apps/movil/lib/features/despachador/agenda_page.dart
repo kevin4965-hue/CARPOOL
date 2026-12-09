@@ -71,43 +71,88 @@ List<Viaje> ordenarAgenda(List<Viaje> viajes) {
 /// Agenda de hoy del despachador. [viajeAbierto] abre la ficha de ese viaje
 /// (al tocar una notificación).
 class AgendaPage extends ConsumerStatefulWidget {
-  const AgendaPage({super.key, this.viajeAbierto});
+  const AgendaPage({super.key, this.viajeAbierto, this.solicitud});
   final String? viajeAbierto;
+
+  /// Identificador único de cada apertura: repetir la misma notificación
+  /// cambia la ruta y vuelve a abrir la ficha.
+  final String? solicitud;
 
   @override
   ConsumerState<AgendaPage> createState() => _AgendaPageState();
 }
 
+/// Plazo para dar por inexistente un viaje pedido por notificación. El primer
+/// snapshot de Firestore puede venir de la caché local sin el viaje; se
+/// vuelve a comprobar con cada snapshot y solo pasado este plazo (tiempo
+/// acotado, en lugar de leer `isFromCache`) se avisa «no está en la agenda».
+final esperaViajeProvider = Provider<Duration>(
+  (ref) => const Duration(seconds: 6),
+);
+
 class _AgendaPageState extends ConsumerState<AgendaPage> {
-  String? _yaAbierto;
+  /// Solicitud (`id|nonce`) ya atendida (ficha abierta o aviso mostrado).
+  String? _atendida;
+  Timer? _plazo;
+  String? _plazoDe;
+
+  /// Viaje cuya ficha está abierta ahora (evita apilar otra hoja).
+  String? _fichaAbiertaDe;
+
+  @override
+  void dispose() {
+    _plazo?.cancel();
+    super.dispose();
+  }
 
   void _abrirFichaPedida(List<Viaje> viajes, List<Conductor> conductores) {
     final id = widget.viajeAbierto;
-    if (id == null || id == _yaAbierto) return;
-    _yaAbierto = id;
+    if (id == null) return;
+    final clave = '$id|${widget.solicitud}';
+    if (clave == _atendida) return;
     Viaje? viaje;
     for (final v in viajes) {
       if (v.id == id) viaje = v;
     }
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      if (viaje == null) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('El viaje no está en la agenda de hoy')),
-        );
-      } else {
-        _abrirFicha(viaje, conductores);
-      }
+    if (viaje != null) {
+      _plazo?.cancel();
+      _plazoDe = null;
+      _atendida = clave;
+      if (_fichaAbiertaDe == id) return;
+      final encontrado = viaje;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _fichaAbiertaDe != id) {
+          _abrirFicha(encontrado, conductores);
+        }
+      });
+      return;
+    }
+    // Aún no está: se reintenta con cada snapshot hasta que venza el plazo.
+    if (_plazoDe == clave) return;
+    _plazo?.cancel();
+    _plazoDe = clave;
+    _plazo = Timer(ref.read(esperaViajeProvider), () {
+      if (!mounted || _atendida == clave) return;
+      _atendida = clave;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('El viaje no está en la agenda de hoy')),
+      );
     });
   }
 
   Future<void> _abrirFicha(Viaje v, List<Conductor> conductores) async {
     final mensajes = ScaffoldMessenger.of(context);
-    final r = await showModalBottomSheet<({Conductor? conductor})>(
-      context: context,
-      isScrollControlled: true,
-      builder: (_) => FichaViaje(viaje: v, conductores: conductores),
-    );
+    _fichaAbiertaDe = v.id;
+    final ({Conductor? conductor})? r;
+    try {
+      r = await showModalBottomSheet<({Conductor? conductor})>(
+        context: context,
+        isScrollControlled: true,
+        builder: (_) => FichaViaje(viaje: v, conductores: conductores),
+      );
+    } finally {
+      _fichaAbiertaDe = null;
+    }
     if (r == null) return;
     await _asignar(mensajes, v, r.conductor);
   }

@@ -72,8 +72,10 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: '/despachador',
-        builder: (_, s) =>
-            AgendaPage(viajeAbierto: s.uri.queryParameters['viaje']),
+        builder: (_, s) => AgendaPage(
+          viajeAbierto: s.uri.queryParameters['viaje'],
+          solicitud: s.uri.queryParameters['n'],
+        ),
         routes: [GoRoute(path: 'mapa', builder: (_, __) => const MapaPage())],
       ),
     ],
