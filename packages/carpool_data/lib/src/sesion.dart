@@ -12,6 +12,7 @@ class Sesion {
     required this.activo,
     this.nombre,
     this.aceptoPrivacidadEn,
+    this.versionPrivacidad,
   });
 
   final String uid;
@@ -23,6 +24,10 @@ class Sesion {
   final bool activo;
   final String? nombre;
   final DateTime? aceptoPrivacidadEn;
+
+  /// Versión del aviso de privacidad que aceptó (`null` si nunca aceptó o
+  /// aceptó antes de que se guardara la versión).
+  final String? versionPrivacidad;
 
   /// Argumento `unis` para los repositorios: `null` (todas) para admin;
   /// para el resto, sus universidades.
@@ -66,6 +71,7 @@ Stream<Sesion?> sesionDesde(FirebaseAuth auth, FirebaseFirestore db) {
         activo: rol != null && d['activo'] == true,
         nombre: d['nombre'] as String?,
         aceptoPrivacidadEn: d['aceptoPrivacidadEn'] as DateTime?,
+        versionPrivacidad: d['versionPrivacidad'] as String?,
       );
     } on FirebaseException catch (e) {
       if (e.code != 'permission-denied') rethrow;

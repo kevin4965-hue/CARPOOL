@@ -454,11 +454,14 @@ describe("usuarios y activo", () => {
     await assertFails(getDocs(query(collection(como(COND_OFF), "viajes"), where("conductorId", "==", COND_OFF))));
   });
 
-  it("cada usuario lee su documento y solo actualiza tokens y aceptoPrivacidadEn", async () => {
+  it("cada usuario lee su documento y solo actualiza tokens, aceptoPrivacidadEn y versionPrivacidad", async () => {
     const db = como(COND_A);
     const ref = doc(db, "usuarios", COND_A);
     await assertSucceeds(getDoc(ref));
     await assertSucceeds(updateDoc(ref, { tokens: ["t1"], aceptoPrivacidadEn: serverTimestamp() }));
+    await assertSucceeds(updateDoc(ref, { aceptoPrivacidadEn: serverTimestamp(), versionPrivacidad: "borrador-2" }));
+    await assertFails(updateDoc(ref, { versionPrivacidad: 7 }));
+    await assertFails(updateDoc(ref, { versionPrivacidad: "x".repeat(41) }));
     await assertFails(updateDoc(ref, { rol: "admin" }));
     await assertFails(updateDoc(ref, { universidades: [U1, U2], tokens: [] }));
     await assertFails(getDoc(doc(db, "usuarios", COND_B)));

@@ -25,7 +25,9 @@ class _PrivacidadPageState extends ConsumerState<PrivacidadPage> {
       _error = null;
     });
     try {
-      await ref.read(usuariosRepoProvider).aceptarPrivacidad();
+      await ref
+          .read(usuariosRepoProvider)
+          .aceptarPrivacidad(versionAvisoPrivacidad);
       if (uid != null) {
         ref.read(privacidadAceptadaProvider.notifier).marcar(uid);
       }

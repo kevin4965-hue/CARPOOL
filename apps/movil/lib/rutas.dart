@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'features/acceso/aviso_privacidad.dart';
 import 'features/acceso/login_page.dart';
 import 'features/acceso/privacidad_page.dart';
 import 'features/conductor/conductor_page.dart';
@@ -25,6 +26,12 @@ class PrivacidadAceptada extends Notifier<Set<String>> {
 final privacidadAceptadaProvider =
     NotifierProvider<PrivacidadAceptada, Set<String>>(PrivacidadAceptada.new);
 
+/// `true` si [s] aceptó la versión vigente del aviso de privacidad, o la
+/// acaba de aceptar en esta sesión ([aceptadas]). Si el aviso cambia de
+/// versión, se vuelve a pedir.
+bool aceptoAvisoVigente(Sesion s, Set<String> aceptadas) =>
+    s.versionPrivacidad == versionAvisoPrivacidad || aceptadas.contains(s.uid);
+
 /// Decide a dónde va [ubicacion] según la sesión (`null` = se queda).
 String? redirigirSegunSesion(
   AsyncValue<Sesion?> sesion,
@@ -36,7 +43,7 @@ String? redirigirSegunSesion(
   final s = sesion.value;
   // Sin sesión, con la cuenta desactivada o con error: /login (que explica).
   if (s == null || !s.activo) return ubicacion == '/login' ? null : '/login';
-  final acepto = s.aceptoPrivacidadEn != null || aceptadas.contains(s.uid);
+  final acepto = aceptoAvisoVigente(s, aceptadas);
   if (!acepto) return ubicacion == '/privacidad' ? null : '/privacidad';
   final destino = s.rol == Rol.conductor ? '/conductor' : '/despachador';
   // Las subrutas del rol (/conductor/viajes...) también valen.

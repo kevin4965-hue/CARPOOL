@@ -61,9 +61,7 @@ final manejadorNotificacionesProvider = Provider<void>((ref) {
     if (id == null) return;
     final s = ref.read(sesionProvider).value;
     if (s == null || !s.activo) return;
-    final acepto =
-        s.aceptoPrivacidadEn != null ||
-        ref.read(privacidadAceptadaProvider).contains(s.uid);
+    final acepto = aceptoAvisoVigente(s, ref.read(privacidadAceptadaProvider));
     if (!acepto) return;
     pendiente = null;
     ref.read(routerProvider).go(rutaDeViaje(s.rol, id, ++contador));

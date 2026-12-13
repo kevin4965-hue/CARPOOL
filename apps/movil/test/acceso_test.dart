@@ -3,6 +3,7 @@ import 'package:carpool_data/carpool_data.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:movil/features/acceso/aviso_privacidad.dart';
 import 'package:movil/rutas.dart';
 
 import 'ayudas.dart';
@@ -23,6 +24,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(e.usuarios.aceptaciones, 1);
+    expect(e.usuarios.versionAceptada, versionAvisoPrivacidad);
     // Tras aceptar, el conductor pasa a su pantalla de turno.
     expect(find.text('Entrar en turno'), findsOneWidget);
   });
@@ -100,6 +102,12 @@ void main() {
         expect(ir(s, '/conductor', aceptadas: {s.uid}), isNull);
       },
     );
+    test('si aceptó una versión anterior del aviso, se le vuelve a pedir', () {
+      final vieja = sesionDe(Rol.conductor, version: 'borrador-1');
+      expect(ir(vieja, '/conductor'), '/privacidad');
+      expect(ir(vieja, '/conductor', aceptadas: {vieja.uid}), isNull);
+      expect(ir(sesionDe(Rol.conductor), '/conductor'), isNull);
+    });
     test('cada rol queda en su ruta', () {
       expect(ir(sesionDe(Rol.conductor), '/despachador'), '/conductor');
       expect(ir(sesionDe(Rol.conductor), '/login'), '/conductor');

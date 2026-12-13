@@ -55,6 +55,10 @@ class UsuariosRepo {
   Future<void> quitarToken(String token) =>
       _yo.update({'tokens': FieldValue.arrayRemove([token])});
 
-  Future<void> aceptarPrivacidad() =>
-      _yo.update({'aceptoPrivacidadEn': FieldValue.serverTimestamp()});
+  /// Registra cuándo y qué versión del aviso de privacidad aceptó el usuario
+  /// (prueba de la autorización, Ley 1581).
+  Future<void> aceptarPrivacidad(String version) => _yo.update({
+    'aceptoPrivacidadEn': FieldValue.serverTimestamp(),
+    'versionPrivacidad': version,
+  });
 }

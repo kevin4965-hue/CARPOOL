@@ -75,7 +75,10 @@ service cloud.firestore {
       allow get: if (autenticado() && usuarioId == uid() && activo()) || esAdmin();
       allow list: if esAdmin();
       allow update: if autenticado() && usuarioId == uid() && activo()
-        && cambiaSolo(['tokens', 'aceptoPrivacidadEn']);
+        && cambiaSolo(['tokens', 'aceptoPrivacidadEn', 'versionPrivacidad'])
+        && (!('versionPrivacidad' in request.resource.data)
+          || (request.resource.data.versionPrivacidad is string
+            && request.resource.data.versionPrivacidad.size() <= 40));
     }
 
     // ---------- universidades ----------

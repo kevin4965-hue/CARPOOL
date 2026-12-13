@@ -9,18 +9,25 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:material_ui/material_ui.dart';
 import 'package:movil/app.dart';
+import 'package:movil/features/acceso/aviso_privacidad.dart';
 import 'package:movil/features/comun/manejador_notificaciones.dart';
 import 'package:movil/features/conductor/plataforma.dart';
 
 final aceptoEn = DateTime.utc(2026, 12, 1);
 
-Sesion sesionDe(Rol rol, {bool acepto = true, bool activo = true}) => Sesion(
+Sesion sesionDe(
+  Rol rol, {
+  bool acepto = true,
+  bool activo = true,
+  String version = versionAvisoPrivacidad,
+}) => Sesion(
   uid: 'u-${rol.name}',
   rol: rol,
   universidades: const ['u1'],
   activo: activo,
   nombre: 'Prueba',
   aceptoPrivacidadEn: acepto ? aceptoEn : null,
+  versionPrivacidad: acepto ? version : null,
 );
 
 /// Auth que solo registra `signOut` en [eventos].
@@ -61,9 +68,13 @@ class NotificacionesFalsas extends Notificaciones {
 class UsuariosEspia extends UsuariosRepo {
   UsuariosEspia(super.db, super.auth);
   int aceptaciones = 0;
+  String? versionAceptada;
 
   @override
-  Future<void> aceptarPrivacidad() async => aceptaciones++;
+  Future<void> aceptarPrivacidad(String version) async {
+    aceptaciones++;
+    versionAceptada = version;
+  }
 }
 
 class PermisosFalsos implements PermisosPlataforma {
