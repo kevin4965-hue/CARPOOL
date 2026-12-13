@@ -1,0 +1,6 @@
+{
+  "projects": {
+    "default": "demo-carpool",
+    "prod": "carpool-934fc"
+  }
+}

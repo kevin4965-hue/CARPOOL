@@ -1,0 +1,27 @@
+{
+  "name": "carpool-functions",
+  "private": true,
+  "main": "lib/index.js",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "tsc",
+    "test": "vitest run --exclude \"test/reglas*.test.ts\" --exclude \"**/*.trigger.test.ts\"",
+    "test:emulador": "npm run build && firebase emulators:exec --only firestore,auth,functions,storage --project demo-carpool \"vitest run test/reglas test/cobro.trigger test/usuarios.trigger test/fcm.trigger test/planear.trigger test/avisos.trigger --no-file-parallelism --passWithNoTests\"",
+    "test:reglas": "firebase emulators:exec --only firestore,storage --project demo-carpool \"vitest run test/reglas\"",
+    "test:reglas-storage": "firebase emulators:exec --only firestore,storage --project demo-carpool \"vitest run test/reglasStorage\"",
+    "asignar-admin": "tsx scripts/asignar-admin.ts",
+    "typecheck:scripts": "tsc -p tsconfig.scripts.json"
+  },
+  "dependencies": {
+    "firebase-admin": "^13.0.0",
+    "firebase-functions": "^6.0.0"
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "^4.0.0",
+    "tsx": "^4.19.0",
+    "typescript": "^5.6.0",
+    "vitest": "^3.0.0"
+  }
+}

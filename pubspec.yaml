@@ -1,0 +1,9 @@
+name: carpool_workspace
+publish_to: none
+environment:
+  sdk: ^3.6.0
+workspace:
+  - packages/carpool_core
+  - packages/carpool_data
+  - apps/movil
+  - apps/panel
