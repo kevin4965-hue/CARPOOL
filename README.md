@@ -90,12 +90,10 @@ Se hace una sola vez, en este orden, con `firebase-tools` y `gcloud` ya autentic
    GOOGLE_APPLICATION_CREDENTIALS=../.secrets/cuenta.json npx tsx scripts/asignar-admin.ts <correo>
    ```
    El administrador debe cerrar sesión y volver a entrar para que el rol se aplique.
-4. **Panel web:**
-   ```bash
-   cd apps/panel
-   flutter build web --release --dart-define=MAPS_KEY=TU_API_KEY_DE_GOOGLE_MAPS
-   cd ../..
-   firebase deploy --only hosting
+4. **Panel web:** `scripts/build-panel.ps1` compila con la clave de `.secrets/maps.txt` (línea `panel=`) y la pone solo en la copia compilada:
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File scripts\build-panel.ps1
+   firebase deploy --only hosting --project prod
    ```
    Resultado esperado: `https://<ID_DEL_PROYECTO>.web.app` con la pantalla de acceso. `firebase.json` sirve `apps/panel/build/web` y reescribe todas las rutas a `/index.html`; la configuración de Firebase la toma de `/__/firebase/init.json` del mismo Hosting.
 
@@ -118,7 +116,7 @@ flutter build apk --release
 adb install -r build\app\outputs\flutter-apk\app-release.apk
 ```
 
-Requiere haber corrido antes `flutterfire configure` (genera `google-services.json`) y puesto la clave de Maps en el `AndroidManifest.xml`.
+Requiere haber corrido antes `flutterfire configure` (genera `google-services.json`) y tener la línea `android=` en `.secrets/maps.txt` (Gradle la pone en el manifiesto al compilar).
 
 ## iPhone (en la Mac del dueño)
 
@@ -138,9 +136,9 @@ Ninguna clave real está en el repositorio; estos son los lugares donde hay que 
 
 | Dónde | Qué poner |
 |---|---|
-| `apps/panel/web/index.html` | Clave de Google Maps (`TU_API_KEY_DE_GOOGLE_MAPS`) en el script de Maps JavaScript |
-| `flutter build web ... --dart-define=MAPS_KEY=...` | La misma clave (la lee `apps/panel/lib/comun/datos.dart` para el autocompletado de direcciones con Places) |
-| `apps/movil/android/app/src/main/AndroidManifest.xml` | `<meta-data android:name="com.google.android.geo.API_KEY">` |
+| `.secrets/maps.txt` (ignorado por git) | Una línea `panel=<clave>` y otra `android=<clave>`. No se edita ningún archivo versionado. |
+| Panel web | `scripts/build-panel.ps1` pasa `panel=` como `--dart-define=MAPS_KEY` (autocompletado con Places, `apps/panel/lib/comun/datos.dart`) y la pone en `build/web/index.html` (Maps JavaScript); `web/index.html` conserva el marcador `TU_API_KEY_DE_GOOGLE_MAPS` |
+| App Android | `apps/movil/android/app/build.gradle.kts` lee `android=` y la pasa al manifiesto (`${MAPS_API_KEY}`); sin el archivo queda el marcador |
 | `apps/movil/ios/Runner/AppDelegate.swift` | `GMSServices.provideAPIKey("...")` |
 | `google-services.json`, `GoogleService-Info.plist` | Los genera `flutterfire configure` (el panel no necesita archivo: lee la configuración de Hosting) |
 

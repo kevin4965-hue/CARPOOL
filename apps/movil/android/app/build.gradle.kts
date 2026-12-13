@@ -4,6 +4,21 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+// Clave de Google Maps para Android: se lee al compilar de `.secrets/maps.txt`
+// (raíz del repositorio, ignorado por git), línea `android=...`. Sin el archivo
+// queda el marcador y el mapa no carga, pero la app compila igual.
+fun claveMapsAndroid(): String {
+    val archivo = rootProject.file("../../../.secrets/maps.txt")
+    if (!archivo.exists()) return "TU_API_KEY_DE_GOOGLE_MAPS"
+    return archivo.readLines()
+        .map { it.trim() }
+        .firstOrNull { it.startsWith("android=") }
+        ?.removePrefix("android=")
+        ?.trim()
+        ?.takeIf { it.isNotEmpty() }
+        ?: "TU_API_KEY_DE_GOOGLE_MAPS"
+}
+
 android {
     namespace = "co.transporteu.movil"
     compileSdk = flutter.compileSdkVersion
@@ -27,6 +42,7 @@ android {
         // flag during build.
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        manifestPlaceholders["MAPS_API_KEY"] = claveMapsAndroid()
     }
 
     buildTypes {
